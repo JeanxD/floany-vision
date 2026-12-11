@@ -6,16 +6,17 @@
 ;(function () {
     'use strict';
 
+    const IS_LOCAL = ['localhost', '127.0.0.1'].includes(window.location.hostname);
     const CFG = {
-        API:        'https://floany-vision-2.onrender.com',
-        WAPP:       '51912796290',
-        KEY_CART:   'floany_cart_v2',
-        KEY_USER:   'floany_user',
-        KEY_DARK:   'floany_dark',
-        KEY_FAVS:   'floany_favs',
-        KEY_ORDERS: 'floany_orders',
-        KEY_RECETAS:'floany_recetas',
-    };
+    API:        IS_LOCAL ? 'http://127.0.0.1:8000' : 'https://floany-vision-2.onrender.com',
+    WAPP:       '51912796290',
+    KEY_CART:   'floany_cart_v2',
+    KEY_USER:   'floany_user',
+    KEY_DARK:   'floany_dark',
+    KEY_FAVS:   'floany_favs',
+    KEY_ORDERS: 'floany_orders',
+    KEY_RECETAS:'floany_recetas',
+};
 
     const STATE = {
         productos:  [],
@@ -195,25 +196,125 @@
     }
     document.getElementById('cartModal')?.addEventListener('show.bs.modal',renderCart);
 
-    // ── CHECKOUT ──
-    document.getElementById('checkoutForm')?.addEventListener('submit',e=>{
-        e.preventDefault();
-        if(!STATE.cart.length){ toast('El carrito está vacío'); return; }
-        const fd=new FormData(e.target);
-        let items='', tot=0;
-        const arr=[];
-        STATE.cart.forEach(it=>{ const s=it.precio*it.qty; tot+=s; items+=`• ${it.qty} x ${it.nombre} — S/ ${s.toFixed(2)}%0A`; arr.push({nombre:it.nombre,qty:it.qty,precio:it.precio,subtotal:s}); });
-        const orders=getOrders();
-        orders.unshift({ id:Date.now(), fecha:new Date().toLocaleDateString('es-PE',{day:'numeric',month:'long',year:'numeric'}), hora:new Date().toLocaleTimeString('es-PE',{hour12:false}), items:arr, total:tot, cliente:fd.get('nombre'), entrega:fd.get('entrega'), pago:fd.get('pago'), estado:'Enviado por WhatsApp' });
-        saveOrders(orders);
-        const statEl=document.getElementById('userStatOrders');
-        if(statEl) statEl.textContent=orders.length;
-        const msg=[`*Nuevo Pedido — Floany Visión*`,``,items,`*Total:* S/ ${tot.toFixed(2)}`,``,`*Cliente:*`,`Nombre: ${fd.get('nombre')}`,`WhatsApp: ${fd.get('telefono')}`,`Distrito: ${fd.get('distrito')}`,`Dirección: ${fd.get('direccion')}`,`Entrega: ${fd.get('entrega')}`,`Pago: ${fd.get('pago')}`].join('%0A');
-        window.open(`https://wa.me/${CFG.WAPP}?text=${encodeURIComponent(decodeURIComponent(msg))}`,'_blank');
-        STATE.cart=[]; saveCart(); e.target.reset();
-        bootstrap.Modal.getInstance(document.getElementById('cartModal'))?.hide();
-        toast('¡Pedido enviado! Revisa WhatsApp 🚀');
+    // ── CHECKOUT (PERSISTE EN /pedidos ANTES DE ABRIR WHATSAPP) ──
+document.getElementById('checkoutForm')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!STATE.cart.length) { toast('El carrito está vacío'); return; }
+
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    const btnOriginalHtml = submitBtn ? submitBtn.innerHTML : '';
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Guardando pedido...';
+    }
+
+    const fd = new FormData(e.target);
+    let itemsMsg = '';
+    const resumenPlano = [];
+    let subtotal = 0;
+    const arr = [];
+
+    STATE.cart.forEach(it => {
+        const s = it.precio * it.qty;
+        subtotal += s;
+        itemsMsg += `• ${it.qty} x ${it.nombre} — S/ ${s.toFixed(2)}%0A`;
+        resumenPlano.push(`${it.qty}x ${it.nombre} (S/ ${s.toFixed(2)})`);
+        arr.push({ nombre: it.nombre, qty: it.qty, precio: it.precio, subtotal: s });
     });
+
+    let totalFinal = typeof STATE._totalConDescuento === 'number' ? STATE._totalConDescuento : subtotal;
+    if (cuponActivo && typeof STATE._totalConDescuento !== 'number') {
+        const desc = cuponActivo.tipo === 'porcentaje'
+            ? (subtotal * cuponActivo.descuento) / 100
+            : Math.min(cuponActivo.descuento, subtotal);
+        totalFinal = Math.max(0, subtotal - desc);
+    }
+    // El backend exige total > 0; si un cupón del 100% deja el total en 0, enviamos 0.01 o el subtotal según tu regla
+    const totalParaBackend = totalFinal > 0 ? Number(totalFinal.toFixed(2)) : Number(subtotal.toFixed(2));
+
+    const payloadPedido = {
+        cliente_nombre:    String(fd.get('nombre') || '').trim(),
+        telefono:          String(fd.get('telefono') || '').trim(),
+        distrito:          String(fd.get('distrito') || '').trim(),
+        direccion:         String(fd.get('direccion') || '').trim(),
+        modalidad_entrega: String(fd.get('entrega') || '').trim(),
+        metodo_pago:       String(fd.get('pago') || '').trim(),
+        resumen_items:     resumenPlano.join(' | ') + (cuponActivo ? ` | Cupón: ${cuponActivo.codigo}` : ''),
+        total:             totalParaBackend,
+    };
+
+    try {
+        const res = await fetch(`${CFG.API}/pedidos`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payloadPedido),
+            signal: AbortSignal.timeout(10000),
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            const msgErr = Array.isArray(data.detail)
+                ? data.detail.map(d => d.msg).join(', ')
+                : (data.detail || 'No se pudo registrar el pedido en el servidor.');
+            throw new Error(msgErr);
+        }
+
+        const orders = getOrders();
+        orders.unshift({
+            id: data.id || Date.now(),
+            fecha: new Date().toLocaleDateString('es-PE', { day: 'numeric', month: 'long', year: 'numeric' }),
+            hora: new Date().toLocaleTimeString('es-PE', { hour12: false }),
+            items: arr,
+            total: totalFinal,
+            cliente: payloadPedido.cliente_nombre,
+            entrega: payloadPedido.modalidad_entrega,
+            pago: payloadPedido.metodo_pago,
+            estado: data.estado || 'Pendiente',
+        });
+        saveOrders(orders);
+
+        const statEl = document.getElementById('userStatOrders');
+        if (statEl) statEl.textContent = orders.length;
+
+        const lineaCupon = cuponActivo ? `Cupón: *${cuponActivo.codigo}* (${cuponActivo.desc})%0A` : '';
+        const msg = [
+            `*Nuevo Pedido #${data.id} — Floany Visión*`,
+            ``,
+            itemsMsg,
+            lineaCupon + `*Total:* S/ ${totalFinal.toFixed(2)}`,
+            ``,
+            `*Cliente:*`,
+            `Nombre: ${payloadPedido.cliente_nombre}`,
+            `WhatsApp: ${payloadPedido.telefono}`,
+            `Distrito: ${payloadPedido.distrito}`,
+            `Dirección: ${payloadPedido.direccion}`,
+            `Entrega: ${payloadPedido.modalidad_entrega}`,
+            `Pago: ${payloadPedido.metodo_pago}`,
+        ].join('%0A');
+
+        window.open(`https://wa.me/${CFG.WAPP}?text=${encodeURIComponent(decodeURIComponent(msg))}`, '_blank');
+
+        STATE.cart = [];
+        saveCart();
+        if (typeof quitarCupon === 'function' && cuponActivo) {
+            cuponActivo = null;
+            document.getElementById('couponAppliedBar').style.display = 'none';
+            document.getElementById('couponWrap').style.display = 'flex';
+            const inp = document.getElementById('couponInput');
+            if (inp) inp.value = '';
+        }
+        e.target.reset();
+        bootstrap.Modal.getInstance(document.getElementById('cartModal'))?.hide();
+        toast(`¡Pedido #${data.id} guardado y enviado a WhatsApp! 🚀`);
+    } catch (err) {
+        toast(`❌ ${err.message}`);
+    } finally {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = btnOriginalHtml;
+        }
+    }
+});
 
     // ── MODAL DETALLE ──
     window.verDetalle=function(id){
