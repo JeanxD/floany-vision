@@ -43,7 +43,7 @@
 
         /* SIDEBAR */
         .sidebar {
-            width: 240px;
+            width: 245px;
             min-height: 100vh;
             background: var(--ink2);
             position: fixed;
@@ -51,8 +51,20 @@
             top: 0;
             display: flex;
             flex-direction: column;
-            z-index: 100;
+            z-index: 1040;
             transition: transform 0.25s ease;
+        }
+
+        .sidebar-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(12, 31, 44, 0.5);
+            z-index: 1030;
+        }
+
+        .sidebar-backdrop.open {
+            display: block;
         }
 
         .sidebar-logo {
@@ -103,7 +115,7 @@
         .nav-item-admin {
             display: flex;
             align-items: center;
-            gap: 10px;
+            justify-content: space-between;
             padding: 0.65rem 1.2rem;
             margin: 0.15rem 0.6rem;
             border-radius: 10px;
@@ -113,6 +125,12 @@
             font-weight: 500;
             transition: all 0.2s;
             text-decoration: none;
+        }
+
+        .nav-item-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
         }
 
         .nav-item-admin:hover,
@@ -129,6 +147,15 @@
         .nav-item-admin i {
             font-size: 1.05rem;
             width: 20px;
+        }
+
+        .nav-pill-count {
+            background: var(--gold);
+            color: var(--ink);
+            font-size: 0.7rem;
+            font-weight: 700;
+            padding: 0.1rem 0.5rem;
+            border-radius: 50px;
         }
 
         .sidebar-footer {
@@ -174,7 +201,7 @@
 
         /* MAIN */
         .main-content {
-            margin-left: 240px;
+            margin-left: 245px;
             padding: 2rem;
             min-height: 100vh;
         }
@@ -186,6 +213,26 @@
             margin-bottom: 2rem;
             flex-wrap: wrap;
             gap: 1rem;
+        }
+
+        .topbar-left {
+            display: flex;
+            align-items: center;
+            gap: 0.85rem;
+        }
+
+        .menu-toggle-btn {
+            display: none;
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--card);
+            color: var(--ink);
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            cursor: pointer;
         }
 
         .topbar-title {
@@ -205,13 +252,14 @@
         .stat-card {
             background: var(--card);
             border-radius: 20px;
-            padding: 1.4rem 1.6rem;
+            padding: 1.3rem 1.4rem;
             box-shadow: var(--sh);
             border: 1px solid var(--border);
             display: flex;
             align-items: center;
             gap: 1rem;
             transition: transform 0.2s, box-shadow 0.2s;
+            height: 100%;
         }
 
         .stat-card:hover {
@@ -220,19 +268,19 @@
         }
 
         .stat-icon {
-            width: 52px;
-            height: 52px;
+            width: 50px;
+            height: 50px;
             border-radius: 14px;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.4rem;
+            font-size: 1.35rem;
             flex-shrink: 0;
         }
 
         .stat-num {
             font-family: var(--ff-d);
-            font-size: 2rem;
+            font-size: 1.85rem;
             font-weight: 700;
             line-height: 1;
         }
@@ -240,7 +288,7 @@
         .stat-label {
             font-size: 0.78rem;
             color: var(--muted);
-            margin-top: 0.2rem;
+            margin-top: 0.25rem;
         }
 
         /* PANEL */
@@ -277,6 +325,38 @@
             font-weight: 700;
         }
 
+        .toolbar-filters {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+
+        .filter-input {
+            padding: 0.42rem 0.85rem;
+            border: 1.5px solid var(--border);
+            border-radius: 50px;
+            font-size: 0.82rem;
+            background: var(--paper);
+            color: var(--ink);
+            outline: none;
+            min-width: 190px;
+        }
+
+        .filter-input:focus {
+            border-color: var(--ocean);
+        }
+
+        .filter-select {
+            padding: 0.42rem 0.85rem;
+            border: 1.5px solid var(--border);
+            border-radius: 50px;
+            font-size: 0.82rem;
+            background: var(--paper);
+            color: var(--ink);
+            outline: none;
+        }
+
         table {
             width: 100%;
             border-collapse: collapse;
@@ -284,19 +364,20 @@
 
         th {
             background: var(--mist);
-            padding: 0.8rem 1.2rem;
-            font-size: 0.75rem;
+            padding: 0.8rem 1.1rem;
+            font-size: 0.74rem;
             font-weight: 600;
             text-transform: uppercase;
             letter-spacing: 0.08em;
             color: var(--muted);
             text-align: left;
+            white-space: nowrap;
         }
 
         td {
-            padding: 0.85rem 1.2rem;
+            padding: 0.85rem 1.1rem;
             border-top: 1px solid var(--border);
-            font-size: 0.88rem;
+            font-size: 0.86rem;
             vertical-align: middle;
         }
 
@@ -358,8 +439,8 @@
             color: #fff;
             border: none;
             border-radius: 50px;
-            padding: 0.55rem 1.4rem;
-            font-size: 0.88rem;
+            padding: 0.5rem 1.2rem;
+            font-size: 0.84rem;
             font-weight: 500;
             cursor: pointer;
             transition: background 0.2s, transform 0.15s;
@@ -378,8 +459,8 @@
             color: var(--ink);
             border: none;
             border-radius: 50px;
-            padding: 0.55rem 1.4rem;
-            font-size: 0.88rem;
+            padding: 0.5rem 1.2rem;
+            font-size: 0.84rem;
             font-weight: 600;
             cursor: pointer;
             transition: background 0.2s;
@@ -392,12 +473,48 @@
             background: #b8914f;
         }
 
+        .btn-csv {
+            background: #ecfdf5;
+            color: #065f46;
+            border: 1px solid #a7f3d0;
+            border-radius: 50px;
+            padding: 0.48rem 1.1rem;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn-csv:hover {
+            background: #d1fae5;
+        }
+
+        .btn-sale {
+            background: #fef3c7;
+            color: #92400e;
+            border: none;
+            border-radius: 8px;
+            padding: 0.38rem 0.68rem;
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .btn-sale:hover {
+            background: #fde68a;
+        }
+
         .btn-danger {
             background: #fee2e2;
             color: var(--danger);
             border: none;
             border-radius: 8px;
-            padding: 0.4rem 0.75rem;
+            padding: 0.38rem 0.68rem;
             font-size: 0.8rem;
             cursor: pointer;
             transition: background 0.2s;
@@ -412,7 +529,7 @@
             color: var(--ocean);
             border: none;
             border-radius: 8px;
-            padding: 0.4rem 0.75rem;
+            padding: 0.38rem 0.68rem;
             font-size: 0.8rem;
             cursor: pointer;
             transition: background 0.2s;
@@ -420,6 +537,24 @@
 
         .btn-edit:hover {
             background: #bae6fd;
+        }
+
+        .btn-wapp-mini {
+            background: #dcfce7;
+            color: #15803d;
+            border: none;
+            border-radius: 8px;
+            padding: 0.38rem 0.68rem;
+            font-size: 0.8rem;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+        }
+
+        .btn-wapp-mini:hover {
+            background: #bbf7d0;
+            color: #166534;
         }
 
         /* LOGIN */
@@ -431,16 +566,17 @@
             align-items: center;
             justify-content: center;
             z-index: 9999;
+            padding: 1rem;
         }
 
         .login-box {
-            background: rgba(255, 255, 255, 0.07);
+            background: rgba(255, 255, 255, 0.08);
             backdrop-filter: blur(20px);
-            border: 1px solid rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.14);
             border-radius: 24px;
-            padding: 2.5rem;
+            padding: 2.4rem;
             width: 100%;
-            max-width: 380px;
+            max-width: 390px;
         }
 
         .login-box h2 {
@@ -451,16 +587,16 @@
         }
 
         .login-box p {
-            color: rgba(255, 255, 255, 0.55);
+            color: rgba(255, 255, 255, 0.6);
             font-size: 0.85rem;
-            margin-bottom: 2rem;
+            margin-bottom: 1.8rem;
         }
 
         .login-input {
             width: 100%;
             padding: 0.75rem 1rem;
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(255, 255, 255, 0.15);
+            background: rgba(255, 255, 255, 0.09);
+            border: 1px solid rgba(255, 255, 255, 0.16);
             border-radius: 12px;
             color: #fff;
             font-family: var(--ff-b);
@@ -471,7 +607,7 @@
         }
 
         .login-input::placeholder {
-            color: rgba(255, 255, 255, 0.35);
+            color: rgba(255, 255, 255, 0.4);
         }
 
         .login-input:focus {
@@ -514,28 +650,36 @@
 
         .empty-state {
             text-align: center;
-            padding: 3rem;
+            padding: 2.5rem 1rem;
             color: var(--muted);
         }
 
         .empty-state i {
-            font-size: 2.5rem;
+            font-size: 2.4rem;
             display: block;
-            margin-bottom: 0.75rem;
+            margin-bottom: 0.65rem;
         }
 
-        @media (max-width: 768px) {
+        @media (max-width: 991px) {
             .sidebar {
                 transform: translateX(-100%);
             }
+            .sidebar.open {
+                transform: translateX(0);
+            }
             .main-content {
                 margin-left: 0;
-                padding: 1rem;
+                padding: 1.15rem;
+            }
+            .menu-toggle-btn {
+                display: inline-flex;
             }
         }
     </style>
 </head>
 <body>
+
+<div class="sidebar-backdrop" id="sidebarBackdrop" onclick="toggleSidebar(false)"></div>
 
 <!-- LOGIN -->
 <div class="login-overlay" id="loginOverlay">
@@ -552,21 +696,36 @@
 </div>
 
 <!-- SIDEBAR -->
-<aside class="sidebar">
+<aside class="sidebar" id="sidebar">
     <div class="sidebar-logo">
         <div class="ico">F</div>
         <div><span>Floany Visión</span><small>Panel Administrativo</small></div>
     </div>
     <div class="nav-section">Principal</div>
-    <a class="nav-item-admin active" onclick="showSection('dashboard', this)"><i class="bi bi-grid-1x2"></i> Dashboard</a>
+    <a class="nav-item-admin active" onclick="showSection('dashboard', this)">
+        <span class="nav-item-left"><i class="bi bi-grid-1x2"></i> Dashboard</span>
+    </a>
     <div class="nav-section">Catálogo</div>
-    <a class="nav-item-admin" onclick="showSection('productos', this)"><i class="bi bi-eyeglasses"></i> Productos</a>
-    <a class="nav-item-admin" onclick="showSection('agregar', this)"><i class="bi bi-plus-circle"></i> Agregar Producto</a>
+    <a class="nav-item-admin" onclick="showSection('productos', this)">
+        <span class="nav-item-left"><i class="bi bi-eyeglasses"></i> Productos</span>
+    </a>
+    <a class="nav-item-admin" onclick="showSection('agregar', this)">
+        <span class="nav-item-left"><i class="bi bi-plus-circle"></i> Agregar Producto</span>
+    </a>
     <div class="nav-section">Operaciones</div>
-    <a class="nav-item-admin" onclick="showSection('pedidos', this)"><i class="bi bi-bag-check"></i> Pedidos Web</a>
-    <a class="nav-item-admin" onclick="showSection('proveedores', this)"><i class="bi bi-truck"></i> Proveedores</a>
-    <a class="nav-item-admin" onclick="showSection('ventas', this)"><i class="bi bi-receipt"></i> Ventas</a>
-    <a class="nav-item-admin" onclick="showSection('usuarios', this)"><i class="bi bi-people"></i> Usuarios</a>
+    <a class="nav-item-admin" onclick="showSection('pedidos', this)">
+        <span class="nav-item-left"><i class="bi bi-bag-check"></i> Pedidos Web</span>
+        <span class="nav-pill-count" id="badgePedidosPend" style="display:none;">0</span>
+    </a>
+    <a class="nav-item-admin" onclick="showSection('proveedores', this)">
+        <span class="nav-item-left"><i class="bi bi-truck"></i> Proveedores</span>
+    </a>
+    <a class="nav-item-admin" onclick="showSection('ventas', this)">
+        <span class="nav-item-left"><i class="bi bi-receipt"></i> Ventas</span>
+    </a>
+    <a class="nav-item-admin" onclick="showSection('usuarios', this)">
+        <span class="nav-item-left"><i class="bi bi-people"></i> Usuarios</span>
+    </a>
     <div class="sidebar-footer">
         <div class="admin-badge">
             <div class="avatar">A</div>
@@ -582,50 +741,92 @@
 <!-- MAIN -->
 <main class="main-content">
     <div class="topbar">
-        <div>
-            <div class="topbar-title" id="pageTitle">Dashboard</div>
-            <div class="topbar-sub" id="pageSubtitle">Resumen general del sistema</div>
+        <div class="topbar-left">
+            <button class="menu-toggle-btn" onclick="toggleSidebar()" aria-label="Abrir menú">
+                <i class="bi bi-list"></i>
+            </button>
+            <div>
+                <div class="topbar-title" id="pageTitle">Dashboard</div>
+                <div class="topbar-sub" id="pageSubtitle">Resumen general del sistema</div>
+            </div>
         </div>
-        <a href="index.html" class="btn-gold" style="text-decoration:none;"><i class="bi bi-arrow-left"></i> Ver Tienda</a>
+        <div class="d-flex gap-2 flex-wrap">
+            <button class="btn-ocean" onclick="refrescarTodo()">
+                <i class="bi bi-arrow-clockwise"></i> Sincronizar
+            </button>
+            <a href="index.html" class="btn-gold" style="text-decoration:none;">
+                <i class="bi bi-arrow-left"></i> Ver Tienda
+            </a>
+        </div>
     </div>
 
     <!-- DASHBOARD -->
     <div class="panel-section active" id="sec-dashboard">
         <div class="row g-3 mb-4">
-            <div class="col-sm-6 col-xl-3">
+            <div class="col-sm-6 col-xl-2">
                 <div class="stat-card">
                     <div class="stat-icon" style="background:#e0f2fe;"><i class="bi bi-eyeglasses" style="color:var(--ocean);"></i></div>
-                    <div><div class="stat-num" id="statProductos">--</div><div class="stat-label">Productos en Catálogo</div></div>
+                    <div><div class="stat-num" id="statProductos">--</div><div class="stat-label">Productos</div></div>
                 </div>
             </div>
-            <div class="col-sm-6 col-xl-3">
+            <div class="col-sm-6 col-xl-2">
+                <div class="stat-card">
+                    <div class="stat-icon" style="background:#fef3c7;"><i class="bi bi-bag-check" style="color:#92400e;"></i></div>
+                    <div><div class="stat-num" id="statPedidosPend">--</div><div class="stat-label">Pedidos Pend.</div></div>
+                </div>
+            </div>
+            <div class="col-sm-6 col-xl-2">
+                <div class="stat-card">
+                    <div class="stat-icon" style="background:#e0e7ff;"><i class="bi bi-truck" style="color:#3730a3;"></i></div>
+                    <div><div class="stat-num" id="statProveedores">--</div><div class="stat-label">Proveedores</div></div>
+                </div>
+            </div>
+            <div class="col-sm-6 col-xl-2">
                 <div class="stat-card">
                     <div class="stat-icon" style="background:#dcfce7;"><i class="bi bi-receipt" style="color:var(--success);"></i></div>
-                    <div><div class="stat-num" id="statVentas">--</div><div class="stat-label">Ventas Registradas</div></div>
+                    <div><div class="stat-num" id="statVentas">--</div><div class="stat-label">Ventas</div></div>
                 </div>
             </div>
-            <div class="col-sm-6 col-xl-3">
+            <div class="col-sm-6 col-xl-2">
                 <div class="stat-card">
                     <div class="stat-icon" style="background:#fef9c3;"><i class="bi bi-currency-dollar" style="color:#854f0b;"></i></div>
-                    <div><div class="stat-num" id="statIngresos">--</div><div class="stat-label">Ingresos Totales (S/)</div></div>
+                    <div><div class="stat-num" id="statIngresos">--</div><div class="stat-label">Ingresos Ventas</div></div>
                 </div>
             </div>
-            <div class="col-sm-6 col-xl-3">
+            <div class="col-sm-6 col-xl-2">
                 <div class="stat-card">
                     <div class="stat-icon" style="background:#fce7f3;"><i class="bi bi-people" style="color:#9d174d;"></i></div>
-                    <div><div class="stat-num" id="statUsuarios">--</div><div class="stat-label">Usuarios Registrados</div></div>
+                    <div><div class="stat-num" id="statUsuarios">--</div><div class="stat-label">Usuarios</div></div>
                 </div>
             </div>
         </div>
-        <div class="admin-table">
-            <div class="admin-table-header">
-                <div class="admin-table-title"><i class="bi bi-exclamation-triangle text-warning me-2"></i>Productos con Stock Bajo</div>
-                <button class="btn-ocean" style="background:#dc2626;" onclick="exportarPDF()">
-                    <i class="bi bi-file-earmark-pdf"></i> Exportar PDF
-                </button>
+
+        <div class="row g-4">
+            <div class="col-lg-6">
+                <div class="admin-table">
+                    <div class="admin-table-header">
+                        <div class="admin-table-title"><i class="bi bi-exclamation-triangle text-warning me-2"></i>Productos con Stock Bajo</div>
+                        <button class="btn-ocean" style="background:#dc2626;" onclick="exportarPDF()">
+                            <i class="bi bi-file-earmark-pdf"></i> Exportar PDF
+                        </button>
+                    </div>
+                    <div id="stockBajoList" class="p-3">
+                        <div class="empty-state"><i class="bi bi-check-circle text-success"></i>Todo el inventario está bien</div>
+                    </div>
+                </div>
             </div>
-            <div id="stockBajoList" class="p-3">
-                <div class="empty-state"><i class="bi bi-check-circle text-success"></i>Todo el inventario está bien</div>
+            <div class="col-lg-6">
+                <div class="admin-table">
+                    <div class="admin-table-header">
+                        <div class="admin-table-title"><i class="bi bi-clock-history me-2" style="color:var(--ocean);"></i>Últimos Pedidos Web</div>
+                        <button class="btn-gold" onclick="showSection('pedidos', document.querySelector('[onclick*=pedidos]'))">
+                            Ver todos
+                        </button>
+                    </div>
+                    <div id="ultimosPedidosList" class="p-3">
+                        <div class="empty-state"><i class="bi bi-bag"></i>Cargando pedidos recientes...</div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -635,13 +836,16 @@
         <div class="admin-table">
             <div class="admin-table-header">
                 <div class="admin-table-title">Catálogo Completo</div>
-                <div class="d-flex gap-2 flex-wrap">
-                    <button class="btn-ocean" style="background:#dc2626;" onclick="exportarPDF()">
-                        <i class="bi bi-file-earmark-pdf"></i> Exportar PDF
-                    </button>
-                    <button class="btn-ocean" onclick="showSection('agregar', document.querySelector('[onclick*=agregar]'))">
-                        <i class="bi bi-plus"></i> Nuevo Producto
-                    </button>
+                <div class="toolbar-filters">
+                    <input type="search" class="filter-input" id="buscarProducto" placeholder="Buscar por nombre..." oninput="renderTablaProductos()">
+                    <select class="filter-select" id="filtroTipoProducto" onchange="renderTablaProductos()">
+                        <option value="Todos">Todas las categorías</option>
+                        <option value="Gafas de Sol">Gafas de Sol</option>
+                        <option value="Lentes de Medida">Lentes de Medida</option>
+                    </select>
+                    <button class="btn-csv" onclick="exportarCSV('productos')"><i class="bi bi-filetype-csv"></i> CSV</button>
+                    <button class="btn-ocean" style="background:#dc2626;" onclick="exportarPDF()"><i class="bi bi-file-earmark-pdf"></i> PDF</button>
+                    <button class="btn-ocean" onclick="showSection('agregar', document.querySelector('[onclick*=agregar]'))"><i class="bi bi-plus"></i> Nuevo</button>
                 </div>
             </div>
             <div style="overflow-x:auto;">
@@ -709,9 +913,18 @@
         <div class="admin-table">
             <div class="admin-table-header">
                 <div class="admin-table-title"><i class="bi bi-bag-check me-2" style="color:var(--ocean);"></i>Pedidos Recibidos desde la Web</div>
-                <button class="btn-ocean" onclick="cargarPedidos()">
-                    <i class="bi bi-arrow-clockwise"></i> Actualizar
-                </button>
+                <div class="toolbar-filters">
+                    <input type="search" class="filter-input" id="buscarPedido" placeholder="Cliente, teléfono o distrito..." oninput="renderTablaPedidos()">
+                    <select class="filter-select" id="filtroEstadoPedido" onchange="renderTablaPedidos()">
+                        <option value="Todos">Todos los estados</option>
+                        <option value="Pendiente">Pendiente</option>
+                        <option value="En proceso">En proceso</option>
+                        <option value="Entregado">Entregado</option>
+                        <option value="Cancelado">Cancelado</option>
+                    </select>
+                    <button class="btn-csv" onclick="exportarCSV('pedidos')"><i class="bi bi-filetype-csv"></i> CSV</button>
+                    <button class="btn-ocean" onclick="cargarPedidos()"><i class="bi bi-arrow-clockwise"></i> Actualizar</button>
+                </div>
             </div>
             <div style="overflow-x:auto;">
                 <table>
@@ -724,10 +937,11 @@
                             <th>Total / Pago</th>
                             <th>Fecha</th>
                             <th>Estado</th>
+                            <th>Acciones</th>
                         </tr>
                     </thead>
                     <tbody id="tbodyPedidos">
-                        <tr><td colspan="7" class="text-center py-4 text-muted">Cargando pedidos...</td></tr>
+                        <tr><td colspan="8" class="text-center py-4 text-muted">Cargando pedidos...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -772,9 +986,11 @@
         <div class="admin-table">
             <div class="admin-table-header">
                 <div class="admin-table-title">Directorio de Proveedores</div>
-                <button class="btn-ocean" onclick="cargarProveedores()">
-                    <i class="bi bi-arrow-clockwise"></i> Actualizar
-                </button>
+                <div class="toolbar-filters">
+                    <input type="search" class="filter-input" id="buscarProveedor" placeholder="RUC, razón social o rubro..." oninput="renderTablaProveedores()">
+                    <button class="btn-csv" onclick="exportarCSV('proveedores')"><i class="bi bi-filetype-csv"></i> CSV</button>
+                    <button class="btn-ocean" onclick="cargarProveedores()"><i class="bi bi-arrow-clockwise"></i> Actualizar</button>
+                </div>
             </div>
             <div style="overflow-x:auto;">
                 <table>
@@ -791,9 +1007,47 @@
 
     <!-- VENTAS -->
     <div class="panel-section" id="sec-ventas">
+        <div class="form-card mb-4">
+            <h5 style="font-family:var(--ff-d);font-size:1.3rem;margin-bottom:1.2rem;">
+                <i class="bi bi-cash-coin me-2" style="color:var(--ocean);"></i>Nueva Venta Directa
+            </h5>
+            <div class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label-custom">Cliente</label>
+                    <input type="text" class="form-control-custom" id="ventaCliente" placeholder="Nombre del cliente">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label-custom">Producto</label>
+                    <select class="form-control-custom" id="ventaProductoId" onchange="calcularTotalVenta()">
+                        <option value="">Selecciona un producto...</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label-custom">Cantidad</label>
+                    <input type="number" class="form-control-custom" id="ventaCantidad" min="1" value="1" oninput="calcularTotalVenta()">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label-custom">Total Estimado (S/)</label>
+                    <input type="number" class="form-control-custom" id="ventaTotal" step="0.01" min="0.01" placeholder="0.00">
+                </div>
+                <div class="col-12 d-flex gap-2">
+                    <button class="btn-ocean" onclick="registrarVentaDirecta()">
+                        <i class="bi bi-check-circle"></i> Registrar Venta
+                    </button>
+                    <button class="btn-gold" onclick="limpiarFormVenta()">
+                        <i class="bi bi-arrow-counterclockwise"></i> Limpiar
+                    </button>
+                </div>
+            </div>
+        </div>
+
         <div class="admin-table">
             <div class="admin-table-header">
                 <div class="admin-table-title">Historial de Ventas</div>
+                <div class="toolbar-filters">
+                    <button class="btn-csv" onclick="exportarCSV('ventas')"><i class="bi bi-filetype-csv"></i> CSV</button>
+                    <button class="btn-ocean" onclick="cargarVentas()"><i class="bi bi-arrow-clockwise"></i> Actualizar</button>
+                </div>
             </div>
             <div style="overflow-x:auto;">
                 <table>
@@ -821,6 +1075,20 @@
     </div>
 </main>
 
+<!-- MODAL DETALLE DE PEDIDO -->
+<div class="modal fade" id="pedidoDetalleModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" style="border-radius:20px;border:1px solid var(--border);background:var(--paper);">
+            <div class="modal-header">
+                <h5 class="modal-title" style="font-family:var(--ff-d);font-weight:700;" id="detPedidoTitulo">Detalle del Pedido</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="detPedidoCuerpo" style="font-size:0.88rem;line-height:1.7;"></div>
+            <div class="modal-footer" id="detPedidoFooter"></div>
+        </div>
+    </div>
+</div>
+
 <!-- TOAST -->
 <div class="toast-admin" id="toastAdmin">
     <i class="bi bi-check-circle-fill text-success"></i>
@@ -834,9 +1102,19 @@ const API = IS_LOCAL ? 'http://127.0.0.1:8000' : 'https://floany-vision-2.onrend
 const ADMIN_EMAIL = 'admin@floany.com';
 const ADMIN_PASS  = 'floany2026admin';
 
+let LISTA_PRODUCTOS = [];
 let LISTA_PEDIDOS = [];
 let LISTA_PROVEEDORES = [];
+let LISTA_VENTAS = [];
 let toastT;
+
+function toggleSidebar(force) {
+    const sb = document.getElementById('sidebar');
+    const bd = document.getElementById('sidebarBackdrop');
+    const next = typeof force === 'boolean' ? force : !sb.classList.contains('open');
+    sb.classList.toggle('open', next);
+    bd.classList.toggle('open', next);
+}
 
 function loginAdmin() {
     const email = document.getElementById('adminEmail').value.trim();
@@ -845,7 +1123,7 @@ function loginAdmin() {
     if (email === ADMIN_EMAIL && pass === ADMIN_PASS) {
         sessionStorage.setItem('floany_admin', '1');
         document.getElementById('loginOverlay').style.display = 'none';
-        cargarDashboard();
+        refrescarTodo();
     } else {
         err.style.display = 'block';
         setTimeout(() => { err.style.display = 'none'; }, 3000);
@@ -859,7 +1137,7 @@ function cerrarSesion() {
 
 if (sessionStorage.getItem('floany_admin')) {
     document.getElementById('loginOverlay').style.display = 'none';
-    cargarDashboard();
+    refrescarTodo();
 }
 
 document.getElementById('adminPass').addEventListener('keydown', e => {
@@ -883,12 +1161,25 @@ function showSection(name, el) {
     if (el) el.classList.add('active');
     document.getElementById('pageTitle').textContent    = TITLES[name][0];
     document.getElementById('pageSubtitle').textContent = TITLES[name][1];
+    toggleSidebar(false);
+
     if (name === 'dashboard')   cargarDashboard();
     if (name === 'productos')   cargarProductos();
     if (name === 'pedidos')     cargarPedidos();
     if (name === 'proveedores') cargarProveedores();
-    if (name === 'ventas')      cargarVentas();
+    if (name === 'ventas')      { poblarSelectProductosVenta(); cargarVentas(); }
     if (name === 'usuarios')    cargarUsuarios();
+}
+
+async function refrescarTodo() {
+    await Promise.allSettled([
+        cargarDashboard(),
+        cargarProductos(),
+        cargarPedidos(),
+        cargarProveedores(),
+        cargarVentas(),
+    ]);
+    poblarSelectProductosVenta();
 }
 
 async function cargarDashboard() {
@@ -897,22 +1188,52 @@ async function cargarDashboard() {
         const data = await res.json();
         document.getElementById('statProductos').textContent = data.total_productos ?? '--';
         document.getElementById('statVentas').textContent    = data.total_ventas ?? '--';
-        document.getElementById('statIngresos').textContent  = Number(data.ingresos_totales || 0).toFixed(2);
+        document.getElementById('statIngresos').textContent  = `S/ ${Number(data.ingresos_totales || 0).toFixed(2)}`;
         document.getElementById('statUsuarios').textContent  = data.total_usuarios ?? '--';
+
         const bajo = data.productos_stock_bajo || [];
         const cont = document.getElementById('stockBajoList');
         if (!bajo.length) {
             cont.innerHTML = '<div class="empty-state"><i class="bi bi-check-circle text-success"></i>Todo el inventario está bien</div>';
         } else {
-            cont.innerHTML = '<div class="p-2">' + bajo.map(p => `
+            cont.innerHTML = bajo.map(p => `
                 <div class="d-flex align-items-center justify-content-between py-2 border-bottom">
                     <span class="fw-medium" style="font-size:0.88rem;">${p.nombre}</span>
                     <span class="badge-tipo ${p.stock === 0 ? 'badge-out' : 'badge-low'}">${p.stock === 0 ? 'Agotado' : 'Stock: ' + p.stock}</span>
-                </div>`).join('') + '</div>';
+                </div>`).join('');
         }
     } catch {
         console.warn('No se pudo cargar el dashboard');
     }
+}
+
+function actualizarIndicadoresPedidos() {
+    const pendientes = LISTA_PEDIDOS.filter(p => p.estado === 'Pendiente').length;
+    const pendEl = document.getElementById('statPedidosPend');
+    const badgeEl = document.getElementById('badgePedidosPend');
+    if (pendEl) pendEl.textContent = pendientes;
+    if (badgeEl) {
+        badgeEl.textContent = pendientes;
+        badgeEl.style.display = pendientes > 0 ? 'inline-block' : 'none';
+    }
+
+    const ultimosCont = document.getElementById('ultimosPedidosList');
+    if (!ultimosCont) return;
+    if (!LISTA_PEDIDOS.length) {
+        ultimosCont.innerHTML = '<div class="empty-state"><i class="bi bi-bag"></i>Sin pedidos registrados aún</div>';
+        return;
+    }
+    ultimosCont.innerHTML = LISTA_PEDIDOS.slice(0, 5).map(p => `
+        <div class="d-flex align-items-center justify-content-between py-2 border-bottom gap-2">
+            <div>
+                <div class="fw-semibold" style="font-size:0.86rem;">#${p.id} · ${p.cliente_nombre}</div>
+                <div style="font-size:0.76rem;color:var(--muted);">${p.distrito} · ${p.modalidad_entrega}</div>
+            </div>
+            <div class="text-end">
+                <div class="fw-bold" style="color:var(--ocean);font-size:0.86rem;">S/ ${Number(p.total).toFixed(2)}</div>
+                <span class="badge-tipo ${p.estado === 'Entregado' ? 'badge-ok' : p.estado === 'Cancelado' ? 'badge-out' : 'badge-low'}">${p.estado}</span>
+            </div>
+        </div>`).join('');
 }
 
 async function cargarProductos() {
@@ -920,25 +1241,43 @@ async function cargarProductos() {
     try {
         const res  = await fetch(`${API}/productos`);
         const data = await res.json();
-        if (!data.length) {
-            tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">No hay productos</td></tr>';
-            return;
-        }
-        tbody.innerHTML = data.map(p => `
-            <tr>
-                <td><span style="color:var(--muted);font-size:0.8rem;">#${p.id}</span></td>
-                <td><strong>${p.nombre}</strong></td>
-                <td><span class="badge-tipo ${p.tipo.includes('Sol') ? 'badge-sol' : 'badge-med'}">${p.tipo}</span></td>
-                <td><strong style="color:var(--ocean);">S/ ${Number(p.precio).toFixed(2)}</strong></td>
-                <td><span class="badge-tipo ${p.stock === 0 ? 'badge-out' : p.stock <= 2 ? 'badge-low' : 'badge-ok'}">${p.stock === 0 ? 'Agotado' : p.stock}</span></td>
-                <td>
-                    <button class="btn-edit me-1" onclick="editarProducto(${p.id})"><i class="bi bi-pencil"></i></button>
-                    <button class="btn-danger" onclick="eliminarProducto(${p.id}, '${p.nombre.replace(/'/g, "\\'")}')"><i class="bi bi-trash"></i></button>
-                </td>
-            </tr>`).join('');
+        LISTA_PRODUCTOS = Array.isArray(data) ? data : [];
+        poblarSelectProductosVenta();
+        renderTablaProductos();
     } catch {
-        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-danger">Error al cargar productos</td></tr>';
+        if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-danger">Error al cargar productos</td></tr>';
     }
+}
+
+function renderTablaProductos() {
+    const tbody = document.getElementById('tbodyProductos');
+    if (!tbody) return;
+    const q = (document.getElementById('buscarProducto')?.value || '').trim().toLowerCase();
+    const tipo = document.getElementById('filtroTipoProducto')?.value || 'Todos';
+
+    const filtrados = LISTA_PRODUCTOS.filter(p => {
+        const okTipo = tipo === 'Todos' || p.tipo === tipo;
+        const okBusq = !q || (p.nombre || '').toLowerCase().includes(q) || (p.descripcion || '').toLowerCase().includes(q);
+        return okTipo && okBusq;
+    });
+
+    if (!filtrados.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">No hay productos que coincidan</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = filtrados.map(p => `
+        <tr>
+            <td><span style="color:var(--muted);font-size:0.8rem;">#${p.id}</span></td>
+            <td><strong>${p.nombre}</strong></td>
+            <td><span class="badge-tipo ${p.tipo.includes('Sol') ? 'badge-sol' : 'badge-med'}">${p.tipo}</span></td>
+            <td><strong style="color:var(--ocean);">S/ ${Number(p.precio).toFixed(2)}</strong></td>
+            <td><span class="badge-tipo ${p.stock === 0 ? 'badge-out' : p.stock <= 2 ? 'badge-low' : 'badge-ok'}">${p.stock === 0 ? 'Agotado' : p.stock}</span></td>
+            <td>
+                <button class="btn-edit me-1" title="Editar" onclick="editarProducto(${p.id})"><i class="bi bi-pencil"></i></button>
+                <button class="btn-danger" title="Eliminar" onclick="eliminarProducto(${p.id}, '${String(p.nombre).replace(/'/g, "\\'")}')"><i class="bi bi-trash"></i></button>
+            </td>
+        </tr>`).join('');
 }
 
 async function guardarProducto() {
@@ -966,6 +1305,8 @@ async function guardarProducto() {
         if (!res.ok) throw new Error();
         toast(id ? 'Producto actualizado ✓' : 'Producto creado ✓');
         limpiarForm();
+        await cargarProductos();
+        cargarDashboard();
         showSection('productos', document.querySelector('[onclick*=productos]'));
     } catch {
         toast('Error al guardar producto');
@@ -997,7 +1338,8 @@ async function eliminarProducto(id, nombre) {
         const res = await fetch(`${API}/productos/${id}`, { method: 'DELETE' });
         if (!res.ok) throw new Error();
         toast('Producto eliminado ✓');
-        cargarProductos();
+        await cargarProductos();
+        cargarDashboard();
     } catch {
         toast('Error al eliminar');
     }
@@ -1021,47 +1363,101 @@ async function cargarPedidos() {
         const res  = await fetch(`${API}/pedidos`);
         const data = await res.json();
         LISTA_PEDIDOS = Array.isArray(data) ? data : [];
-        if (!LISTA_PEDIDOS.length) {
-            tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">Aún no hay pedidos registrados</td></tr>';
-            return;
-        }
-        const estados = ['Pendiente', 'En proceso', 'Entregado', 'Cancelado'];
-        tbody.innerHTML = LISTA_PEDIDOS.map(p => {
-            const colorEstado =
-                p.estado === 'Entregado'  ? 'background:#d4edda;color:#0f6e56;' :
-                p.estado === 'En proceso' ? 'background:#d1ecf1;color:#0c5460;' :
-                p.estado === 'Cancelado'  ? 'background:#f8d7da;color:#a32d2d;' :
-                                            'background:#fff3cd;color:#856404;';
-            return `
-            <tr>
-                <td><strong>#${p.id}</strong></td>
-                <td>
-                    <div class="fw-semibold">${p.cliente_nombre}</div>
-                    <a href="https://wa.me/51${p.telefono}" target="_blank" style="font-size:0.78rem;color:#25D366;text-decoration:none;">
-                        <i class="bi bi-whatsapp"></i> ${p.telefono}
-                    </a>
-                </td>
-                <td style="max-width:210px;">
-                    <span class="badge-tipo badge-med mb-1">${p.modalidad_entrega}</span>
-                    <div style="font-size:0.78rem;color:var(--muted);">${p.distrito} — ${p.direccion}</div>
-                </td>
-                <td style="max-width:230px;font-size:0.82rem;">${p.resumen_items}</td>
-                <td>
-                    <strong style="color:var(--ocean);">S/ ${Number(p.total).toFixed(2)}</strong>
-                    <div style="font-size:0.75rem;color:var(--muted);">${p.metodo_pago}</div>
-                </td>
-                <td style="font-size:0.78rem;color:var(--muted);">${p.fecha || '—'}</td>
-                <td>
-                    <select class="form-control-custom" style="padding:0.35rem 0.6rem;font-size:0.8rem;font-weight:600;${colorEstado}"
-                            onchange="cambiarEstadoPedido(${p.id}, this.value)">
-                        ${estados.map(est => `<option value="${est}" ${p.estado === est ? 'selected' : ''}>${est}</option>`).join('')}
-                    </select>
-                </td>
-            </tr>`;
-        }).join('');
+        actualizarIndicadoresPedidos();
+        renderTablaPedidos();
     } catch {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-danger">Error al cargar pedidos</td></tr>';
+        if (tbody) tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-danger">Error al cargar pedidos</td></tr>';
     }
+}
+
+function renderTablaPedidos() {
+    const tbody = document.getElementById('tbodyPedidos');
+    if (!tbody) return;
+    const q = (document.getElementById('buscarPedido')?.value || '').trim().toLowerCase();
+    const estadoFiltro = document.getElementById('filtroEstadoPedido')?.value || 'Todos';
+
+    const filtrados = LISTA_PEDIDOS.filter(p => {
+        const okEst = estadoFiltro === 'Todos' || p.estado === estadoFiltro;
+        const okBusq = !q ||
+            String(p.id).includes(q) ||
+            (p.cliente_nombre || '').toLowerCase().includes(q) ||
+            (p.telefono || '').toLowerCase().includes(q) ||
+            (p.distrito || '').toLowerCase().includes(q) ||
+            (p.resumen_items || '').toLowerCase().includes(q);
+        return okEst && okBusq;
+    });
+
+    if (!filtrados.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-muted">No hay pedidos que coincidan</td></tr>';
+        return;
+    }
+
+    const estados = ['Pendiente', 'En proceso', 'Entregado', 'Cancelado'];
+    tbody.innerHTML = filtrados.map(p => {
+        const colorEstado =
+            p.estado === 'Entregado'  ? 'background:#d4edda;color:#0f6e56;' :
+            p.estado === 'En proceso' ? 'background:#d1ecf1;color:#0c5460;' :
+            p.estado === 'Cancelado'  ? 'background:#f8d7da;color:#a32d2d;' :
+                                        'background:#fff3cd;color:#856404;';
+        const telLimpio = String(p.telefono || '').replace(/\D/g, '');
+        const msgWapp = encodeURIComponent(`Hola ${p.cliente_nombre}, saludos de Floany Visión. Actualizamos el estado de tu pedido #${p.id}: *${p.estado}*.`);
+        return `
+        <tr>
+            <td><strong>#${p.id}</strong></td>
+            <td>
+                <div class="fw-semibold">${p.cliente_nombre}</div>
+                <small style="color:var(--muted);">${p.telefono}</small>
+            </td>
+            <td style="max-width:200px;">
+                <span class="badge-tipo badge-med mb-1">${p.modalidad_entrega}</span>
+                <div style="font-size:0.78rem;color:var(--muted);">${p.distrito} — ${p.direccion}</div>
+            </td>
+            <td style="max-width:220px;font-size:0.82rem;">${p.resumen_items}</td>
+            <td>
+                <strong style="color:var(--ocean);">S/ ${Number(p.total).toFixed(2)}</strong>
+                <div style="font-size:0.75rem;color:var(--muted);">${p.metodo_pago}</div>
+            </td>
+            <td style="font-size:0.78rem;color:var(--muted);white-space:nowrap;">${p.fecha || '—'}</td>
+            <td>
+                <select class="form-control-custom" style="padding:0.35rem 0.55rem;font-size:0.78rem;font-weight:600;${colorEstado}"
+                        onchange="cambiarEstadoPedido(${p.id}, this.value)">
+                    ${estados.map(est => `<option value="${est}" ${p.estado === est ? 'selected' : ''}>${est}</option>`).join('')}
+                </select>
+            </td>
+            <td style="white-space:nowrap;">
+                <button class="btn-edit me-1" title="Ver detalle" onclick="verDetallePedido(${p.id})"><i class="bi bi-eye"></i></button>
+                <button class="btn-sale me-1" title="Convertir pedido en venta" onclick="convertirPedidoAVenta(${p.id})"><i class="bi bi-receipt"></i> A venta</button>
+                <a class="btn-wapp-mini" title="Contactar por WhatsApp" href="https://wa.me/51${telLimpio}?text=${msgWapp}" target="_blank"><i class="bi bi-whatsapp"></i></a>
+            </td>
+        </tr>`;
+    }).join('');
+}
+
+function verDetallePedido(id) {
+    const p = LISTA_PEDIDOS.find(x => x.id === id);
+    if (!p) return;
+    document.getElementById('detPedidoTitulo').textContent = `Pedido #${p.id} · ${p.estado}`;
+    document.getElementById('detPedidoCuerpo').innerHTML = `
+        <p class="mb-1"><strong>Cliente:</strong> ${p.cliente_nombre}</p>
+        <p class="mb-1"><strong>Teléfono:</strong> ${p.telefono}</p>
+        <p class="mb-1"><strong>Distrito:</strong> ${p.distrito}</p>
+        <p class="mb-1"><strong>Dirección:</strong> ${p.direccion}</p>
+        <p class="mb-1"><strong>Modalidad de entrega:</strong> ${p.modalidad_entrega}</p>
+        <p class="mb-1"><strong>Método de pago:</strong> ${p.metodo_pago}</p>
+        <p class="mb-1"><strong>Fecha:</strong> ${p.fecha || '—'}</p>
+        <hr>
+        <p class="mb-1"><strong>Productos:</strong></p>
+        <div class="p-2 rounded" style="background:var(--mist);">${p.resumen_items}</div>
+        <div class="mt-3 text-end" style="font-size:1.1rem;"><strong>Total: <span style="color:var(--ocean);">S/ ${Number(p.total).toFixed(2)}</span></strong></div>
+    `;
+    const telLimpio = String(p.telefono || '').replace(/\D/g, '');
+    const msg = encodeURIComponent(`Hola ${p.cliente_nombre}, te escribimos de Floany Visión por tu pedido #${p.id} (${p.resumen_items}) por S/ ${Number(p.total).toFixed(2)}.`);
+    document.getElementById('detPedidoFooter').innerHTML = `
+        <button type="button" class="btn-ocean" style="background:#b45309;" onclick="convertirPedidoAVenta(${p.id}, true)"><i class="bi bi-receipt"></i> Convertir en Venta</button>
+        <a href="https://wa.me/51${telLimpio}?text=${msg}" target="_blank" class="btn-ocean" style="background:#16a34a;text-decoration:none;"><i class="bi bi-whatsapp"></i> Escribir al Cliente</a>
+        <button type="button" class="btn-gold" data-bs-dismiss="modal">Cerrar</button>
+    `;
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('pedidoDetalleModal')).show();
 }
 
 async function cambiarEstadoPedido(id, nuevoEstado) {
@@ -1071,9 +1467,59 @@ async function cambiarEstadoPedido(id, nuevoEstado) {
         });
         if (!res.ok) throw new Error();
         toast(`Pedido #${id} → ${nuevoEstado} ✓`);
-        cargarPedidos();
+        await cargarPedidos();
     } catch {
         toast('Error al actualizar estado del pedido');
+    }
+}
+
+function detectarProductoYCantidadDesdePedido(pedido) {
+    const texto = String(pedido.resumen_items || '').toLowerCase();
+    let productoMatch = LISTA_PRODUCTOS.find(pr => pr.nombre && texto.includes(String(pr.nombre).toLowerCase()));
+    if (!productoMatch && LISTA_PRODUCTOS.length) {
+        productoMatch = LISTA_PRODUCTOS[0];
+    }
+    const cantMatch = texto.match(/(\d+)\s*x\b/);
+    const cantidad = cantMatch ? Math.max(1, parseInt(cantMatch[1], 10)) : 1;
+    return { productoId: productoMatch ? productoMatch.id : 1, cantidad };
+}
+
+async function convertirPedidoAVenta(id, cerrarModal = false) {
+    const pedido = LISTA_PEDIDOS.find(x => x.id === id);
+    if (!pedido) return;
+    if (!LISTA_PRODUCTOS.length) {
+        await cargarProductos();
+    }
+    const { productoId, cantidad } = detectarProductoYCantidadDesdePedido(pedido);
+    const bodyVenta = {
+        cliente:      pedido.cliente_nombre,
+        producto_id:  productoId,
+        cantidad:     cantidad,
+        total_pagado: Number(pedido.total),
+    };
+    if (!confirm(`¿Registrar el Pedido #${pedido.id} de "${pedido.cliente_nombre}" por S/ ${Number(pedido.total).toFixed(2)} como venta y marcarlo como Entregado?`)) {
+        return;
+    }
+    try {
+        const resVenta = await fetch(`${API}/ventas`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(bodyVenta),
+        });
+        const dataVenta = await resVenta.json().catch(() => ({}));
+        if (!resVenta.ok) throw new Error(dataVenta.detail || 'No se pudo registrar la venta');
+
+        await fetch(`${API}/pedidos/${pedido.id}/estado?estado=${encodeURIComponent('Entregado')}`, {
+            method: 'PATCH',
+        }).catch(() => {});
+
+        if (cerrarModal) {
+            bootstrap.Modal.getInstance(document.getElementById('pedidoDetalleModal'))?.hide();
+        }
+        toast(`Pedido #${pedido.id} registrado en Ventas ✓`);
+        await Promise.allSettled([cargarPedidos(), cargarVentas(), cargarDashboard()]);
+    } catch (err) {
+        toast(`❌ ${err.message}`);
     }
 }
 
@@ -1084,25 +1530,42 @@ async function cargarProveedores() {
         const res  = await fetch(`${API}/proveedores`);
         const data = await res.json();
         LISTA_PROVEEDORES = Array.isArray(data) ? data : [];
-        if (!LISTA_PROVEEDORES.length) {
-            tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">No hay proveedores registrados</td></tr>';
-            return;
-        }
-        tbody.innerHTML = LISTA_PROVEEDORES.map(pr => `
-            <tr>
-                <td><span style="color:var(--muted);font-size:0.8rem;">#${pr.id}</span></td>
-                <td><code>${pr.ruc}</code></td>
-                <td><strong>${pr.razon_social}</strong></td>
-                <td>${pr.telefono || '—'}</td>
-                <td><span class="badge-tipo badge-med">${pr.especialidad || 'General'}</span></td>
-                <td>
-                    <button class="btn-edit me-1" onclick="editarProveedor(${pr.id})"><i class="bi bi-pencil"></i></button>
-                    <button class="btn-danger" onclick="eliminarProveedor(${pr.id}, '${pr.razon_social.replace(/'/g, "\\'")}')"><i class="bi bi-trash"></i></button>
-                </td>
-            </tr>`).join('');
+        const statProv = document.getElementById('statProveedores');
+        if (statProv) statProv.textContent = LISTA_PROVEEDORES.length;
+        renderTablaProveedores();
     } catch {
-        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-danger">Error al cargar proveedores</td></tr>';
+        if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-danger">Error al cargar proveedores</td></tr>';
     }
+}
+
+function renderTablaProveedores() {
+    const tbody = document.getElementById('tbodyProveedores');
+    if (!tbody) return;
+    const q = (document.getElementById('buscarProveedor')?.value || '').trim().toLowerCase();
+
+    const filtrados = LISTA_PROVEEDORES.filter(pr => !q ||
+        (pr.ruc || '').toLowerCase().includes(q) ||
+        (pr.razon_social || '').toLowerCase().includes(q) ||
+        (pr.especialidad || '').toLowerCase().includes(q)
+    );
+
+    if (!filtrados.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">No hay proveedores que coincidan</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = filtrados.map(pr => `
+        <tr>
+            <td><span style="color:var(--muted);font-size:0.8rem;">#${pr.id}</span></td>
+            <td><code>${pr.ruc}</code></td>
+            <td><strong>${pr.razon_social}</strong></td>
+            <td>${pr.telefono || '—'}</td>
+            <td><span class="badge-tipo badge-med">${pr.especialidad || 'General'}</span></td>
+            <td>
+                <button class="btn-edit me-1" title="Editar" onclick="editarProveedor(${pr.id})"><i class="bi bi-pencil"></i></button>
+                <button class="btn-danger" title="Eliminar" onclick="eliminarProveedor(${pr.id}, '${String(pr.razon_social).replace(/'/g, "\\'")}')"><i class="bi bi-trash"></i></button>
+            </td>
+        </tr>`).join('');
 }
 
 async function guardarProveedor() {
@@ -1135,7 +1598,7 @@ async function guardarProveedor() {
 
         toast(id ? 'Proveedor actualizado ✓' : 'Proveedor registrado ✓');
         limpiarFormProveedor();
-        cargarProveedores();
+        await cargarProveedores();
     } catch (err) {
         toast(`❌ ${err.message}`);
     }
@@ -1159,7 +1622,7 @@ async function eliminarProveedor(id, razon) {
         const res = await fetch(`${API}/proveedores/${id}`, { method: 'DELETE' });
         if (!res.ok) throw new Error();
         toast('Proveedor eliminado ✓');
-        cargarProveedores();
+        await cargarProveedores();
     } catch {
         toast('Error al eliminar proveedor');
     }
@@ -1175,16 +1638,86 @@ function limpiarFormProveedor() {
     document.getElementById('btnProvTxt').textContent    = 'Guardar Proveedor';
 }
 
+/* VENTAS */
+function poblarSelectProductosVenta() {
+    const sel = document.getElementById('ventaProductoId');
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">Selecciona un producto...</option>' + LISTA_PRODUCTOS.map(p =>
+        `<option value="${p.id}" data-precio="${p.precio}">#${p.id} · ${p.nombre} (S/ ${Number(p.precio).toFixed(2)} | Stock: ${p.stock})</option>`
+    ).join('');
+    if (prev) sel.value = prev;
+}
+
+function calcularTotalVenta() {
+    const sel = document.getElementById('ventaProductoId');
+    const cant = Math.max(1, parseInt(document.getElementById('ventaCantidad').value, 10) || 1);
+    const opt = sel?.selectedOptions?.[0];
+    const precio = parseFloat(opt?.dataset?.precio || '0');
+    if (precio > 0) {
+        document.getElementById('ventaTotal').value = (precio * cant).toFixed(2);
+    }
+}
+
+async function registrarVentaDirecta() {
+    const cliente     = document.getElementById('ventaCliente').value.trim();
+    const productoId  = parseInt(document.getElementById('ventaProductoId').value, 10);
+    const cantidad    = parseInt(document.getElementById('ventaCantidad').value, 10);
+    const totalPagado = parseFloat(document.getElementById('ventaTotal').value);
+
+    if (!cliente) {
+        toast('Ingresa el nombre del cliente');
+        return;
+    }
+    if (!productoId || Number.isNaN(productoId)) {
+        toast('Selecciona un producto');
+        return;
+    }
+    if (!cantidad || cantidad < 1 || Number.isNaN(totalPagado) || totalPagado <= 0) {
+        toast('Verifica cantidad y total válido');
+        return;
+    }
+
+    try {
+        const res = await fetch(`${API}/ventas`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                cliente: cliente,
+                producto_id: productoId,
+                cantidad: cantidad,
+                total_pagado: totalPagado,
+            }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || 'No se pudo registrar la venta');
+
+        toast('Venta registrada ✓');
+        limpiarFormVenta();
+        await Promise.allSettled([cargarVentas(), cargarProductos(), cargarDashboard()]);
+    } catch (err) {
+        toast(`❌ ${err.message}`);
+    }
+}
+
+function limpiarFormVenta() {
+    document.getElementById('ventaCliente').value = '';
+    document.getElementById('ventaProductoId').value = '';
+    document.getElementById('ventaCantidad').value = '1';
+    document.getElementById('ventaTotal').value = '';
+}
+
 async function cargarVentas() {
     const tbody = document.getElementById('tbodyVentas');
     try {
         const res  = await fetch(`${API}/ventas`);
         const data = await res.json();
-        if (!data.length) {
+        LISTA_VENTAS = Array.isArray(data) ? data : [];
+        if (!LISTA_VENTAS.length) {
             tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">Sin ventas registradas</td></tr>';
             return;
         }
-        tbody.innerHTML = data.map(v => `
+        tbody.innerHTML = LISTA_VENTAS.map(v => `
             <tr>
                 <td>#${v.id}</td>
                 <td>${v.cliente}</td>
@@ -1223,6 +1756,40 @@ async function cargarUsuarios() {
     }
 }
 
+function exportarCSV(tipo) {
+    let filas = [];
+    let nombreArchivo = `${tipo}_floany.csv`;
+
+    if (tipo === 'productos') {
+        filas = [['ID', 'Nombre', 'Tipo', 'Precio', 'Stock', 'Descripcion']];
+        LISTA_PRODUCTOS.forEach(p => filas.push([p.id, p.nombre, p.tipo, p.precio, p.stock, p.descripcion || '']));
+    } else if (tipo === 'pedidos') {
+        filas = [['ID', 'Cliente', 'Telefono', 'Distrito', 'Direccion', 'Entrega', 'Pago', 'Resumen', 'Total', 'Estado', 'Fecha']];
+        LISTA_PEDIDOS.forEach(p => filas.push([p.id, p.cliente_nombre, p.telefono, p.distrito, p.direccion, p.modalidad_entrega, p.metodo_pago, p.resumen_items, p.total, p.estado, p.fecha || '']));
+    } else if (tipo === 'proveedores') {
+        filas = [['ID', 'RUC', 'Razon Social', 'Telefono', 'Especialidad']];
+        LISTA_PROVEEDORES.forEach(pr => filas.push([pr.id, pr.ruc, pr.razon_social, pr.telefono || '', pr.especialidad || '']));
+    } else if (tipo === 'ventas') {
+        filas = [['ID', 'Cliente', 'Producto ID', 'Cantidad', 'Total Pagado', 'Fecha']];
+        LISTA_VENTAS.forEach(v => filas.push([v.id, v.cliente, v.producto_id, v.cantidad, v.total_pagado, v.fecha || '']));
+    }
+
+    if (filas.length <= 1) {
+        toast('No hay datos para exportar en CSV');
+        return;
+    }
+
+    const csvContent = '\uFEFF' + filas.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url  = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = nombreArchivo;
+    link.click();
+    URL.revokeObjectURL(url);
+    toast(`CSV de ${tipo} descargado ✓`);
+}
+
 function toast(msg) {
     const el  = document.getElementById('toastAdmin');
     const txt = document.getElementById('toastAdminTxt');
@@ -1233,13 +1800,15 @@ function toast(msg) {
 }
 
 async function exportarPDF() {
-    let productos = [];
-    try {
-        const res = await fetch(`${API}/productos`);
-        productos = await res.json();
-    } catch {
-        toast('Error al cargar productos');
-        return;
+    let productos = LISTA_PRODUCTOS;
+    if (!productos.length) {
+        try {
+            const res = await fetch(`${API}/productos`);
+            productos = await res.json();
+        } catch {
+            toast('Error al cargar productos');
+            return;
+        }
     }
     if (!productos.length) {
         toast('No hay productos para exportar');
