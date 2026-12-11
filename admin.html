@@ -1462,8 +1462,10 @@ function verDetallePedido(id) {
 
 async function cambiarEstadoPedido(id, nuevoEstado) {
     try {
-        const res = await fetch(`${API}/pedidos/${id}/estado?estado=${encodeURIComponent(nuevoEstado)}`, {
+        const res = await fetch(`${API}/pedidos/${id}/estado`, {
             method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ estado: nuevoEstado }),
         });
         if (!res.ok) throw new Error();
         toast(`Pedido #${id} → ${nuevoEstado} ✓`);
@@ -1509,8 +1511,10 @@ async function convertirPedidoAVenta(id, cerrarModal = false) {
         const dataVenta = await resVenta.json().catch(() => ({}));
         if (!resVenta.ok) throw new Error(dataVenta.detail || 'No se pudo registrar la venta');
 
-        await fetch(`${API}/pedidos/${pedido.id}/estado?estado=${encodeURIComponent('Entregado')}`, {
+       await fetch(`${API}/pedidos/${pedido.id}/estado`, {
             method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ estado: 'Entregado' }),
         }).catch(() => {});
 
         if (cerrarModal) {
