@@ -34,19 +34,20 @@ app.add_middleware(
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 SECRET_KEY = "FloanyVision_JWT_Key_2026_Secure"
-ALGORITHM  = "HS256"
+ALGORITHM = "HS256"
 
 
 # ─────────────────────────────────────────
 # ESQUEMAS AUTH LOCALES
 # ─────────────────────────────────────────
 class UserRegister(BaseModel):
-    nombre:   str
-    correo:   EmailStr
+    nombre: str
+    correo: EmailStr
     password: str
 
+
 class UserLogin(BaseModel):
-    correo:   EmailStr
+    correo: EmailStr
     password: str
 
 
@@ -68,10 +69,38 @@ def decode_token(token: str) -> dict:
 @app.get("/", tags=["Estado"])
 def health_check():
     return {
-        "status":  "ok",
+        "status": "ok",
         "sistema": "Floany Visión API v2.0",
-        "fecha":   datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "fecha": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }
+
+
+# ─────────────────────────────────────────
+# USUARIOS
+# ─────────────────────────────────────────
+@app.get("/usuarios", tags=["Usuarios"])
+def listar_usuarios(db: Session = Depends(database.get_db)):
+    """Lista todos los usuarios registrados."""
+    usuarios = db.query(models.Usuario).order_by(models.Usuario.id.desc()).all()
+    return [
+        {
+            "id": u.id,
+            "nombre": u.nombre,
+            "correo": u.correo,
+        }
+        for u in usuarios
+    ]
+
+
+@app.delete("/usuarios/{usuario_id}", tags=["Usuarios"])
+def eliminar_usuario(usuario_id: int, db: Session = Depends(database.get_db)):
+    """Elimina un usuario del sistema."""
+    u = db.query(models.Usuario).filter(models.Usuario.id == usuario_id).first()
+    if not u:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+    db.delete(u)
+    db.commit()
+    return {"status": "ok", "message": f"Usuario '{u.nombre}' eliminado."}
 
 
 # ─────────────────────────────────────────
@@ -88,9 +117,9 @@ def registrar_usuario(user: UserRegister, db: Session = Depends(database.get_db)
         )
 
     nuevo = models.Usuario(
-        nombre           = user.nombre.strip(),
-        correo           = user.correo.lower(),
-        password_hashed  = pwd_context.hash(user.password),
+        nombre=user.nombre.strip(),
+        correo=user.correo.lower(),
+        password_hashed=pwd_context.hash(user.password),
     )
     db.add(nuevo)
     db.commit()
@@ -111,8 +140,8 @@ def login_usuario(user: UserLogin, db: Session = Depends(database.get_db)):
 
     payload = {
         "user_id": db_user.id,
-        "nombre":  db_user.nombre,
-        "exp":     datetime.utcnow() + timedelta(hours=24),
+        "nombre": db_user.nombre,
+        "exp": datetime.utcnow() + timedelta(hours=24),
     }
     token = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
     return {"token": token, "nombre": db_user.nombre, "user_id": db_user.id}
@@ -123,7 +152,7 @@ def login_usuario(user: UserLogin, db: Session = Depends(database.get_db)):
 # ─────────────────────────────────────────
 @app.get("/productos", response_model=List[schemas.Producto], tags=["Inventario"])
 def listar_productos(
-    tipo:     Optional[str] = Query(None, description="Filtrar por tipo: 'Gafas de Sol' o 'Lentes de Medida'"),
+    tipo: Optional[str] = Query(None, description="Filtrar por tipo: 'Gafas de Sol' o 'Lentes de Medida'"),
     busqueda: Optional[str] = Query(None, description="Búsqueda por nombre o descripción"),
     db: Session = Depends(database.get_db),
 ):
@@ -207,15 +236,15 @@ def realizar_venta(venta: schemas.VentaCreate, db: Session = Depends(database.ge
             detail=f"Stock insuficiente. Disponible: {p.stock} unidad(es).",
         )
 
-    total   = round(p.precio * venta.cantidad, 2)
+    total = round(p.precio * venta.cantidad, 2)
     p.stock -= venta.cantidad
 
     nueva_venta = models.Venta(
-        producto_id  = venta.producto_id,
-        cliente      = venta.cliente,
-        cantidad     = venta.cantidad,
-        total_pagado = total,
-        fecha        = datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        producto_id=venta.producto_id,
+        cliente=venta.cliente,
+        cantidad=venta.cantidad,
+        total_pagado=total,
+        fecha=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     )
     db.add(nueva_venta)
     db.commit()
@@ -230,26 +259,143 @@ def listar_ventas(db: Session = Depends(database.get_db)):
 
 
 # ─────────────────────────────────────────
+# PROVEEDORES
+# ─────────────────────────────────────────
+@app.get("/proveedores", response_model=List[schemas.Proveedor], tags=["Proveedores"])
+def listar_proveedores(db: Session = Depends(database.get_db)):
+    """Lista todos los proveedores registrados."""
+    return db.query(models.Proveedor).order_by(models.Proveedor.id.desc()).all()
+
+
+@app.post("/proveedores", response_model=schemas.Proveedor, status_code=status.HTTP_201_CREATED, tags=["Proveedores"])
+def crear_proveedor(proveedor: schemas.ProveedorBase, db: Session = Depends(database.get_db)):
+    """Registra un proveedor validando que el RUC no esté duplicado."""
+    existe = db.query(models.Proveedor).filter(models.Proveedor.ruc == proveedor.ruc).first()
+    if existe:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El RUC ya se encuentra registrado.",
+        )
+
+    nuevo = models.Proveedor(
+        ruc=proveedor.ruc,
+        razon_social=proveedor.razon_social.strip(),
+        telefono=proveedor.telefono.strip(),
+        especialidad=proveedor.especialidad.strip(),
+    )
+    db.add(nuevo)
+    db.commit()
+    db.refresh(nuevo)
+    return nuevo
+
+
+@app.put("/proveedores/{proveedor_id}", response_model=schemas.Proveedor, tags=["Proveedores"])
+def actualizar_proveedor(
+    proveedor_id: int,
+    datos: schemas.ProveedorBase,
+    db: Session = Depends(database.get_db),
+):
+    """Actualiza los datos de un proveedor existente."""
+    prov = db.query(models.Proveedor).filter(models.Proveedor.id == proveedor_id).first()
+    if not prov:
+        raise HTTPException(status_code=404, detail="Proveedor no encontrado.")
+
+    duplicado = (
+        db.query(models.Proveedor)
+        .filter(models.Proveedor.ruc == datos.ruc, models.Proveedor.id != proveedor_id)
+        .first()
+    )
+    if duplicado:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El RUC ya pertenece a otro proveedor.",
+        )
+
+    prov.ruc = datos.ruc
+    prov.razon_social = datos.razon_social.strip()
+    prov.telefono = datos.telefono.strip()
+    prov.especialidad = datos.especialidad.strip()
+    db.commit()
+    db.refresh(prov)
+    return prov
+
+
+@app.delete("/proveedores/{proveedor_id}", tags=["Proveedores"])
+def eliminar_proveedor(proveedor_id: int, db: Session = Depends(database.get_db)):
+    """Elimina un proveedor por su ID."""
+    prov = db.query(models.Proveedor).filter(models.Proveedor.id == proveedor_id).first()
+    if not prov:
+        raise HTTPException(status_code=404, detail="Proveedor no encontrado.")
+    db.delete(prov)
+    db.commit()
+    return {"status": "ok", "message": f"Proveedor '{prov.razon_social}' eliminado."}
+
+
+# ─────────────────────────────────────────
+# PEDIDOS
+# ─────────────────────────────────────────
+@app.post("/pedidos", response_model=schemas.Pedido, status_code=status.HTTP_201_CREATED, tags=["Pedidos"])
+def crear_pedido(pedido: schemas.PedidoCreate, db: Session = Depends(database.get_db)):
+    """Registra un pedido en estado 'Pendiente' antes de enviarlo por WhatsApp."""
+    nuevo_pedido = models.Pedido(
+        cliente_nombre=pedido.cliente_nombre.strip(),
+        telefono=pedido.telefono.strip(),
+        distrito=pedido.distrito.strip(),
+        direccion=pedido.direccion.strip(),
+        modalidad_entrega=pedido.modalidad_entrega.strip(),
+        metodo_pago=pedido.metodo_pago.strip(),
+        resumen_items=pedido.resumen_items.strip(),
+        total=pedido.total,
+        estado="Pendiente",
+        fecha=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    )
+    db.add(nuevo_pedido)
+    db.commit()
+    db.refresh(nuevo_pedido)
+    return nuevo_pedido
+
+
+@app.get("/pedidos", response_model=List[schemas.Pedido], tags=["Pedidos"])
+def listar_pedidos(db: Session = Depends(database.get_db)):
+    """Lista todos los pedidos registrados, ordenados del más reciente al más antiguo."""
+    return db.query(models.Pedido).order_by(models.Pedido.id.desc()).all()
+
+
+@app.patch("/pedidos/{pedido_id}/estado", response_model=schemas.Pedido, tags=["Pedidos"])
+def actualizar_estado_pedido(
+    pedido_id: int,
+    payload: schemas.PedidoEstadoUpdate,
+    db: Session = Depends(database.get_db),
+):
+    """Actualiza el estado de un pedido (ej. de 'Pendiente' a 'Confirmado' o 'Entregado')."""
+    pedido = db.query(models.Pedido).filter(models.Pedido.id == pedido_id).first()
+    if not pedido:
+        raise HTTPException(status_code=404, detail="Pedido no encontrado.")
+    pedido.estado = payload.estado
+    db.commit()
+    db.refresh(pedido)
+    return pedido
+
+
+# ─────────────────────────────────────────
 # DASHBOARD / ESTADÍSTICAS
 # ─────────────────────────────────────────
 @app.get("/dashboard/stats", tags=["Dashboard"])
 def estadisticas(db: Session = Depends(database.get_db)):
     """Devuelve estadísticas generales para un posible panel admin."""
     total_productos = db.query(models.Producto).count()
-    total_ventas    = db.query(models.Venta).count()
-    total_usuarios  = db.query(models.Usuario).count()
+    total_ventas = db.query(models.Venta).count()
+    total_usuarios = db.query(models.Usuario).count()
 
-    # Ingresos totales
     ventas = db.query(models.Venta).all()
     ingresos = sum(v.total_pagado for v in ventas)
 
-    # Productos con stock bajo (≤ 2)
     stock_bajo = db.query(models.Producto).filter(models.Producto.stock <= 2).all()
 
     return {
         "total_productos": total_productos,
-        "total_ventas":    total_ventas,
-        "total_usuarios":  total_usuarios,
+        "total_ventas": total_ventas,
+        "total_usuarios": total_usuarios,
         "ingresos_totales": round(ingresos, 2),
         "productos_stock_bajo": [{"id": p.id, "nombre": p.nombre, "stock": p.stock} for p in stock_bajo],
     }
