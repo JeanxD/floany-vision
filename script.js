@@ -351,38 +351,93 @@
     }
     document.getElementById('cartModal')?.addEventListener('show.bs.modal', renderCart);
 
-    // ── CONSTANCIA / COMPROBANTE DEL PEDIDO ──
+    // ── CONSTANCIA / COMPROBANTE DEL PEDIDO (MEJORADO) ──
+    function _mapearPedidoConstancia(pedido = {}) {
+        const entrega = pedido.modalidad_entrega || pedido.entrega || '—';
+        const direccionRaw = String(pedido.direccion || pedido.direccion_exacta || '').trim();
+        const distritoRaw = String(pedido.distrito || 'San Juan de Lurigancho').trim();
+        const direccionFinal = direccionRaw
+            ? `${direccionRaw}, ${distritoRaw}`
+            : (entrega.toLowerCase().includes('recojo') ? `Recojo en tienda (${distritoRaw})` : distritoRaw);
+
+        const telefonoFinal = String(
+            pedido.telefono || pedido.whatsapp || pedido.celular || 'No registrado'
+        ).trim();
+
+        return {
+            id: pedido.id ?? pedido.numero ?? '—',
+            cliente: pedido.cliente_nombre || pedido.cliente || pedido.nombre || 'Cliente',
+            telefono: telefonoFinal || 'No registrado',
+            entrega,
+            pago: pedido.metodo_pago || pedido.pago || '—',
+            direccionCompleta: direccionFinal,
+            items: Array.isArray(pedido.items) ? pedido.items : [],
+            resumen_items: pedido.resumen_items || '',
+            total: Number(pedido.total || 0),
+        };
+    }
+
+    window.copiarCodigoPedido = function (id) {
+        const limpio = String(id ?? '').replace(/^#/, '').trim();
+        if (!limpio || limpio === '—') return;
+        if (navigator.clipboard?.writeText) {
+            navigator.clipboard.writeText(limpio).then(() => toast(`Pedido #${limpio} copiado ✓`)).catch(() => {});
+        } else {
+            toast(`Código de pedido: #${limpio}`);
+        }
+    };
+
     function mostrarComprobantePedido(pedido) {
         const body = document.getElementById('receiptBody');
         if (!body) return;
 
-        const itemsHtml = (pedido.items || []).map(it => `
-            <div class="py-1 border-bottom">
-                <div class="d-flex justify-content-between small">
-                    <span>${it.qty}× ${it.nombre}</span>
-                    <strong>S/ ${Number(it.subtotal ?? (it.precio * it.qty)).toFixed(2)}</strong>
+        const p = _mapearPedidoConstancia(pedido);
+        const fechaHoy = new Date().toLocaleDateString('es-PE', {
+            day: '2-digit', month: 'short', year: 'numeric'
+        });
+
+        const itemsHtml = p.items.length
+            ? p.items.map(it => `
+                <div class="rec-row">
+                    <div>
+                        <div class="rec-item-name">${it.qty || 1}× ${it.nombre}</div>
+                        ${it.medida ? `<div class="rec-item-meta">Medida: ${it.medida}</div>` : ''}
+                    </div>
+                    <strong class="rec-item-price">S/ ${Number(it.subtotal ?? ((it.precio || 0) * (it.qty || 1))).toFixed(2)}</strong>
                 </div>
-                ${it.medida ? `<div class="text-muted" style="font-size:.75rem;">Medida: ${it.medida}</div>` : ''}
-            </div>
-        `).join('');
+            `).join('')
+            : `<div class="rec-muted">${p.resumen_items || 'Detalle registrado en el pedido'}</div>`;
 
         body.innerHTML = `
-            <div id="receiptPrintArea" class="p-2">
-                <div class="text-center mb-3">
-                    <div class="fw-bold" style="font-family:var(--ff-display);font-size:1.45rem;color:var(--c-ocean);">Floany Visión y Salud</div>
-                    <div class="text-muted small">Av. Las Flores de Primavera 1060, SJL · +51 912 796 290</div>
-                    <span class="badge bg-light text-dark border mt-1">Pedido #${pedido.id}</span>
+            <div id="receiptPrintArea" class="rec-ticket">
+                <div class="rec-header">
+                    <div class="rec-brand">Floany Visión y Salud</div>
+                    <div class="rec-sub">Laboratorio Óptico · Av. Las Flores de Primavera 1060, SJL</div>
+                    <div class="rec-sub">WhatsApp: +51 912 796 290 · Fecha: ${fechaHoy}</div>
+                    <div class="rec-code-bar">
+                        <span class="rec-badge">Pedido #${p.id}</span>
+                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 rec-no-print" style="font-size:.75rem;" onclick="copiarCodigoPedido('${p.id}')" title="Copiar número de pedido">
+                            <i class="bi bi-copy me-1"></i>Copiar #
+                        </button>
+                    </div>
                 </div>
-                <div class="small mb-3">
-                    <div><strong>Cliente:</strong> ${pedido.cliente}</div>
-                    <div><strong>WhatsApp:</strong> ${pedido.telefono}</div>
-                    <div><strong>Modalidad:</strong> ${pedido.entrega} · <strong>Pago:</strong> ${pedido.pago}</div>
-                    <div><strong>Dirección:</strong> ${pedido.direccion}, ${pedido.distrito}</div>
+
+                <div class="rec-box">
+                    <div class="rec-meta-line"><span><strong>Cliente:</strong> ${p.cliente}</span></div>
+                    <div class="rec-meta-line"><span><strong>WhatsApp:</strong> ${p.telefono}</span></div>
+                    <div class="rec-meta-line"><span><strong>Modalidad:</strong> ${p.entrega}</span><span><strong>Pago:</strong> ${p.pago}</span></div>
+                    <div class="rec-meta-line"><span><strong>Dirección:</strong> ${p.direccionCompleta}</span></div>
                 </div>
-                <div class="mb-3">${itemsHtml || `<div class="text-muted small">${pedido.resumen_items || ''}</div>`}</div>
-                <div class="d-flex justify-content-between fw-bold fs-6 pt-2 border-top">
-                    <span>Total</span>
-                    <span style="color:var(--c-ocean);">S/ ${Number(pedido.total || 0).toFixed(2)}</span>
+
+                <div class="rec-items">${itemsHtml}</div>
+
+                <div class="rec-total">
+                    <span>Total a pagar</span>
+                    <strong class="rec-total-val">S/ ${p.total.toFixed(2)}</strong>
+                </div>
+
+                <div class="rec-footer-note">
+                    Conserva tu número de pedido para rastrearlo en cualquier momento en Floany Visión.
                 </div>
             </div>
         `;
@@ -396,11 +451,51 @@
     window.imprimirComprobante = function () {
         const area = document.getElementById('receiptPrintArea');
         if (!area) return;
-        const win = window.open('', '_blank', 'width=480,height=640');
+        const win = window.open('', '_blank', 'width=520,height=680');
+        if (!win) {
+            toast('Habilita las ventanas emergentes para imprimir la constancia.');
+            return;
+        }
         win.document.write(`
-            <html><head><title>Constancia Floany Visión</title>
-            <style>body{font-family:sans-serif;padding:24px;color:#0f172a;} .d-flex{display:flex;justify-content:space-between;}</style>
-            </head><body>${area.innerHTML}<script>window.onload=()=>{window.print();window.close();};<\/script></body></html>
+            <!DOCTYPE html>
+            <html lang="es">
+            <head>
+                <meta charset="UTF-8">
+                <title>Constancia Floany Visión</title>
+                <style>
+                    * { box-sizing: border-box; }
+                    body { font-family: 'Segoe UI', Arial, sans-serif; padding: 28px; color: #0f172a; background: #fff; margin: 0; }
+                    .rec-ticket { max-width: 440px; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 14px; padding: 22px; }
+                    .rec-header { text-align: center; padding-bottom: 14px; border-bottom: 1px dashed #cbd5e1; margin-bottom: 14px; }
+                    .rec-brand { font-size: 20px; font-weight: 700; color: #0369a1; margin-bottom: 4px; }
+                    .rec-sub { font-size: 12px; color: #475569; line-height: 1.45; }
+                    .rec-code-bar { margin-top: 10px; }
+                    .rec-badge { display: inline-block; background: #e0f2fe; color: #0369a1; font-weight: 700; font-size: 13px; padding: 4px 12px; border-radius: 999px; }
+                    .rec-no-print { display: none !important; }
+                    .rec-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; margin-bottom: 14px; font-size: 13px; }
+                    .rec-meta-line { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 5px; }
+                    .rec-meta-line:last-child { margin-bottom: 0; }
+                    .rec-items { margin-bottom: 14px; }
+                    .rec-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 8px 0; border-bottom: 1px solid #e2e8f0; font-size: 13px; }
+                    .rec-item-name { font-weight: 600; color: #0f172a; }
+                    .rec-item-meta { font-size: 11.5px; color: #0369a1; margin-top: 2px; }
+                    .rec-item-price { white-space: nowrap; color: #0f172a; }
+                    .rec-muted { font-size: 13px; color: #475569; }
+                    .rec-total { display: flex; justify-content: space-between; align-items: center; padding-top: 12px; border-top: 2px solid #0f172a; font-size: 16px; font-weight: 700; }
+                    .rec-total-val { color: #0369a1; font-size: 18px; }
+                    .rec-footer-note { margin-top: 14px; text-align: center; font-size: 11.5px; color: #64748b; }
+                    @media print { body { padding: 0; } .rec-ticket { border: none; max-width: 100%; padding: 0; } }
+                </style>
+            </head>
+            <body>
+                ${area.innerHTML}
+                <script>
+                    window.onload = function () {
+                        setTimeout(function () { window.print(); window.close(); }, 150);
+                    };
+                <\/script>
+            </body>
+            </html>
         `);
         win.document.close();
     };
