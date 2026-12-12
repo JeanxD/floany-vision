@@ -1,6 +1,7 @@
 /**
- * FLOANY VISIÓN Y SALUD — SISTEMA COMERCIAL FRONTEND v3.1
- * Con favoritos, pedidos, recetas, perfil de usuario, rastreo en vivo y constancia
+ * FLOANY VISIÓN Y SALUD — SISTEMA COMERCIAL FRONTEND v3.2
+ * Con favoritos, pedidos, recetas, perfil de usuario, configurador de cristales,
+ * rastreo en vivo (múltiples pedidos), sincronización de estados y constancia
  */
 
 ;(function () {
@@ -28,6 +29,9 @@
         _totalConDescuento: null,
         _descuentoAplicado:  0,
     };
+
+    window._pedidosRastreados = {};
+    window._pedidosUsuarioCache = {};
 
     const HERO_DATA = [
         { badge:'Nueva Colección 2026', titulo:'Acetato Premium de Diseñador', desc:'Monturas de alta gama ultra-livianas con ergonomía avanzada.', img:'https://images.unsplash.com/photo-1614252369475-531eba835eb1?auto=format&fit=crop&w=700&q=80', cta:'Ver Catálogo', hash:'#catalogo' },
@@ -224,17 +228,40 @@
         if (b) { b.textContent = t; b.style.display = t === 0 ? 'none' : ''; }
     }
 
-    window.agregarAlCarrito = function (id) {
+    window.agregarAlCarrito = function (id, config = null) {
         const p = STATE.productos.find(x => x.id === id);
         if (!p || p.stock === 0) return;
-        const ex = STATE.cart.find(x => x.id === id);
-        if (ex) ex.qty = (ex.qty || 1) + 1;
-        else STATE.cart.push({ id: p.id, nombre: p.nombre, precio: p.precio, qty: 1, imagen: p.imagen });
+
+        const luna = config?.luna || 'Solo montura';
+        const extra = Number(config?.extra || 0);
+        const medida = config?.medida || '';
+        const precioUnitario = Number(p.precio) + extra;
+        const itemKey = `${p.id}::${luna}::${medida}`;
+
+        const ex = STATE.cart.find(x => (x.itemKey || `${x.id}::Solo montura::`) === itemKey);
+        if (ex) {
+            ex.qty = (ex.qty || 1) + 1;
+        } else {
+            STATE.cart.push({
+                id: p.id,
+                itemKey,
+                nombre: luna !== 'Solo montura' ? `${p.nombre} (${luna})` : p.nombre,
+                precio: precioUnitario,
+                qty: 1,
+                imagen: p.imagen,
+                luna,
+                medida,
+            });
+        }
         saveCart();
         toast(`${p.nombre} añadido ✓`);
         document.getElementById('cartBadge')?.animate([{ transform: 'scale(1.6)' }, { transform: 'scale(1)' }], { duration: 300 });
     };
-    window.eliminarItem = function (id) { STATE.cart = STATE.cart.filter(x => x.id !== id); saveCart(); renderCart(); };
+    window.eliminarItem = function (idOrKey) {
+        STATE.cart = STATE.cart.filter(x => (x.itemKey || String(x.id)) !== String(idOrKey) && String(x.id) !== String(idOrKey));
+        saveCart();
+        renderCart();
+    };
     window.vaciarCarrito = function () { if (!confirm('¿Vaciar pedido?')) return; STATE.cart = []; saveCart(); renderCart(); };
 
     window.aplicarCupon = function () {
@@ -281,7 +308,18 @@
         c.innerHTML = STATE.cart.map(it => {
             const s = it.precio * it.qty;
             subtotal += s;
-            return `<div class="cart-item"><div class="cart-qty-badge">${it.qty}</div><div style="flex:1;min-width:0;"><div class="cart-item-name text-truncate">${it.nombre}</div><div style="font-size:.76rem;color:var(--c-muted);">S/ ${it.precio.toFixed(2)} c/u</div></div><div class="cart-item-price">S/ ${s.toFixed(2)}</div><button type="button" class="cart-remove" onclick="eliminarItem(${it.id})"><i class="bi bi-x-circle-fill"></i></button></div>`;
+            const keyArg = encodeURIComponent(it.itemKey || it.id);
+            return `
+            <div class="cart-item">
+                <div class="cart-qty-badge">${it.qty}</div>
+                <div style="flex:1;min-width:0;">
+                    <div class="cart-item-name text-truncate">${it.nombre}</div>
+                    ${it.medida ? `<div style="font-size:.72rem;color:var(--c-ocean);">${it.medida}</div>` : ''}
+                    <div style="font-size:.76rem;color:var(--c-muted);">S/ ${it.precio.toFixed(2)} c/u</div>
+                </div>
+                <div class="cart-item-price">S/ ${s.toFixed(2)}</div>
+                <button type="button" class="cart-remove" onclick="eliminarItem(decodeURIComponent('${keyArg}'))"><i class="bi bi-x-circle-fill"></i></button>
+            </div>`;
         }).join('');
 
         let descuento = 0;
@@ -319,9 +357,12 @@
         if (!body) return;
 
         const itemsHtml = (pedido.items || []).map(it => `
-            <div class="d-flex justify-content-between small py-1 border-bottom">
-                <span>${it.qty}× ${it.nombre}</span>
-                <strong>S/ ${Number(it.subtotal ?? (it.precio * it.qty)).toFixed(2)}</strong>
+            <div class="py-1 border-bottom">
+                <div class="d-flex justify-content-between small">
+                    <span>${it.qty}× ${it.nombre}</span>
+                    <strong>S/ ${Number(it.subtotal ?? (it.precio * it.qty)).toFixed(2)}</strong>
+                </div>
+                ${it.medida ? `<div class="text-muted" style="font-size:.75rem;">Medida: ${it.medida}</div>` : ''}
             </div>
         `).join('');
 
@@ -377,7 +418,7 @@
         }
 
         const fd = new FormData(e.target);
-        let itemsMsg = '';
+        const lineasMsg = [];
         const resumenPlano = [];
         let subtotal = 0;
         const arr = [];
@@ -385,9 +426,10 @@
         STATE.cart.forEach(it => {
             const s = it.precio * it.qty;
             subtotal += s;
-            itemsMsg += `• ${it.qty} x ${it.nombre} — S/ ${s.toFixed(2)}%0A`;
-            resumenPlano.push(`${it.qty}x ${it.nombre} (S/ ${s.toFixed(2)})`);
-            arr.push({ nombre: it.nombre, qty: it.qty, precio: it.precio, subtotal: s });
+            const medTxt = it.medida ? ` [${it.medida}]` : '';
+            lineasMsg.push(`• ${it.qty} x ${it.nombre}${medTxt} — S/ ${s.toFixed(2)}`);
+            resumenPlano.push(`${it.qty}x ${it.nombre}${medTxt} (S/ ${s.toFixed(2)})`);
+            arr.push({ nombre: it.nombre, qty: it.qty, precio: it.precio, subtotal: s, medida: it.medida || '' });
         });
 
         let totalFinal = typeof STATE._totalConDescuento === 'number' ? STATE._totalConDescuento : subtotal;
@@ -426,14 +468,18 @@
                 throw new Error(msgErr);
             }
 
+            const pedidoId = data.id || Date.now();
             const orders = getOrders();
             orders.unshift({
-                id: data.id || Date.now(),
+                id: pedidoId,
                 fecha: new Date().toLocaleDateString('es-PE', { day: 'numeric', month: 'long', year: 'numeric' }),
                 hora: new Date().toLocaleTimeString('es-PE', { hour12: false }),
                 items: arr,
                 total: totalFinal,
                 cliente: payloadPedido.cliente_nombre,
+                telefono: payloadPedido.telefono,
+                distrito: payloadPedido.distrito,
+                direccion: payloadPedido.direccion,
                 entrega: payloadPedido.modalidad_entrega,
                 pago: payloadPedido.metodo_pago,
                 estado: data.estado || 'Pendiente',
@@ -444,7 +490,7 @@
             if (statEl) statEl.textContent = orders.length;
 
             mostrarComprobantePedido({
-                id: data.id || Date.now(),
+                id: pedidoId,
                 cliente: payloadPedido.cliente_nombre,
                 telefono: payloadPedido.telefono,
                 distrito: payloadPedido.distrito,
@@ -456,12 +502,12 @@
                 total: totalFinal,
             });
 
-            const lineaCupon = cuponActivo ? `Cupón: *${cuponActivo.codigo}* (${cuponActivo.desc})%0A` : '';
-            const msg = [
-                `*Nuevo Pedido #${data.id} — Floany Visión*`,
+            const msgTexto = [
+                `*Nuevo Pedido #${pedidoId} — Floany Visión*`,
                 ``,
-                itemsMsg,
-                lineaCupon + `*Total:* S/ ${totalFinal.toFixed(2)}`,
+                ...lineasMsg,
+                ...(cuponActivo ? [`Cupón: *${cuponActivo.codigo}* (${cuponActivo.desc})`] : []),
+                `*Total:* S/ ${totalFinal.toFixed(2)}`,
                 ``,
                 `*Cliente:*`,
                 `Nombre: ${payloadPedido.cliente_nombre}`,
@@ -470,9 +516,9 @@
                 `Dirección: ${payloadPedido.direccion}`,
                 `Entrega: ${payloadPedido.modalidad_entrega}`,
                 `Pago: ${payloadPedido.metodo_pago}`,
-            ].join('%0A');
+            ].join('\n');
 
-            window.open(`https://wa.me/${CFG.WAPP}?text=${encodeURIComponent(decodeURIComponent(msg))}`, '_blank');
+            window.open(`https://wa.me/${CFG.WAPP}?text=${encodeURIComponent(msgTexto)}`, '_blank');
 
             STATE.cart = [];
             saveCart();
@@ -485,7 +531,7 @@
             }
             e.target.reset();
             bootstrap.Modal.getInstance(document.getElementById('cartModal'))?.hide();
-            toast(`¡Pedido #${data.id} guardado y enviado a WhatsApp! 🚀`);
+            toast(`¡Pedido #${pedidoId} guardado y enviado a WhatsApp! 🚀`);
         } catch (err) {
             toast(`❌ ${err.message}`);
         } finally {
@@ -496,66 +542,143 @@
         }
     });
 
-    // ── RASTREO DE PEDIDO EN VIVO (GET /pedidos) ──
-    document.getElementById('trackForm')?.addEventListener('submit', async e => {
-        e.preventDefault();
-        const raw = document.getElementById('trackQuery')?.value.trim() || '';
-        const q = raw.replace(/^#/, '').trim();
-        const box = document.getElementById('trackResult');
-        if (!box || !q) return;
+    // ── RASTREO DE PEDIDO EN VIVO (MÚLTIPLES PEDIDOS + CONSTANCIA) ──
+    function initTracking() {
+        const form = document.getElementById('trackForm');
+        if (!form) return;
 
-        box.innerHTML = `<div class="text-center py-3 text-muted small"><span class="spinner-border spinner-border-sm me-2"></span>Consultando en el servidor...</div>`;
+        form.addEventListener('submit', async e => {
+            e.preventDefault();
+            const raw = document.getElementById('trackQuery')?.value.trim() || '';
+            const q = raw.replace(/^#/, '').trim();
+            const box = document.getElementById('trackResult');
+            if (!box) return;
 
-        try {
-            const res = await fetch(`${CFG.API}/pedidos`, { signal: AbortSignal.timeout(8000) });
-            if (!res.ok) throw new Error();
-            const payload = await res.json();
-            const lista = Array.isArray(payload) ? payload : (payload.data || payload.pedidos || []);
-
-            const qDigits = q.replace(/\D/g, '');
-            const encontrado = lista.find(p =>
-                String(p.id) === q ||
-                (qDigits.length >= 6 && String(p.telefono || '').replace(/\D/g, '').includes(qDigits))
-            );
-
-            if (!encontrado) {
-                box.innerHTML = `<div class="alert alert-warning small mb-0">No encontramos un pedido con <strong>${q}</strong>. Revisa tu número de pedido o WhatsApp.</div>`;
+            if (!q) {
+                box.innerHTML = `<div class="alert alert-warning small mb-0">Ingresa un número de pedido o tu WhatsApp de 9 dígitos.</div>`;
                 return;
             }
 
-            const estado = encontrado.estado || 'Pendiente';
-            const badgeMap = {
-                'Pendiente': 'bg-warning text-dark',
-                'En proceso': 'bg-info text-dark',
-                'Entregado': 'bg-success text-white',
-                'Cancelado': 'bg-danger text-white',
+            box.innerHTML = `<div class="text-center py-3 text-muted small"><span class="spinner-border spinner-border-sm me-2"></span>Consultando pedido...</div>`;
+
+            const qDigits = q.replace(/\D/g, '');
+            const coincidePedido = p => {
+                if (!p) return false;
+                const idMatch = String(p.id ?? p.numero ?? '').trim() === q;
+                const telRaw = String(p.telefono ?? p.whatsapp ?? p.celular ?? '').replace(/\D/g, '');
+                const telMatch = qDigits.length >= 6 && telRaw.includes(qDigits);
+                return idMatch || telMatch;
             };
-            const badgeClass = badgeMap[estado] || 'bg-secondary text-white';
 
-            box.innerHTML = `
-                <div class="p-3 rounded-3 border" style="background:var(--c-mist);">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <strong>Pedido #${encontrado.id}</strong>
-                        <span class="badge ${badgeClass}">${estado}</span>
+            let lista = [];
+            try {
+                const res = await fetch(`${CFG.API}/pedidos`, { signal: AbortSignal.timeout(8000) });
+                if (res.ok) {
+                    const payload = await res.json();
+                    lista = Array.isArray(payload) ? payload : (payload.data || payload.pedidos || []);
+                }
+            } catch {
+                // Si el backend está dormido o falla, usamos respaldo local
+            }
+
+            const locales = getOrders();
+            const combinados = [...lista];
+            locales.forEach(loc => {
+                if (!combinados.some(r => String(r.id) === String(loc.id))) {
+                    combinados.push(loc);
+                }
+            });
+
+            const encontrados = combinados
+                .filter(coincidePedido)
+                .sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+
+            if (!encontrados.length) {
+                box.innerHTML = `<div class="alert alert-warning small mb-0">No encontramos pedidos con <strong>${q}</strong>. Revisa tu número de pedido o WhatsApp.</div>`;
+                return;
+            }
+
+            window._pedidosRastreados = {};
+            box.innerHTML = encontrados.map(encontrado => {
+                const pid = String(encontrado.id ?? encontrado.numero ?? '—');
+                const estado = encontrado.estado || 'Pendiente';
+                const badgeMap = {
+                    'Pendiente': 'bg-warning text-dark',
+                    'En proceso': 'bg-info text-dark',
+                    'Entregado': 'bg-success text-white',
+                    'Cancelado': 'bg-danger text-white',
+                };
+                const badgeClass = badgeMap[estado] || 'bg-secondary text-white';
+                const totalNum = Number(encontrado.total || 0);
+
+                window._pedidosRastreados[pid] = {
+                    id: pid,
+                    cliente: encontrado.cliente_nombre || encontrado.cliente || encontrado.nombre || '—',
+                    telefono: encontrado.telefono || encontrado.whatsapp || q,
+                    distrito: encontrado.distrito || '—',
+                    direccion: encontrado.direccion || '—',
+                    entrega: encontrado.modalidad_entrega || encontrado.entrega || '—',
+                    pago: encontrado.metodo_pago || encontrado.pago || '—',
+                    items: Array.isArray(encontrado.items) ? encontrado.items : [],
+                    resumen_items: encontrado.resumen_items || '',
+                    total: totalNum,
+                };
+
+                return `
+                    <div class="p-3 rounded-3 border mb-2" style="background:var(--c-mist);">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <strong>Pedido #${pid}</strong>
+                            <span class="badge ${badgeClass}">${estado}</span>
+                        </div>
+                        <div class="small text-muted mb-2">
+                            <div><strong>Cliente:</strong> ${encontrado.cliente_nombre || encontrado.cliente || encontrado.nombre || '—'}</div>
+                            <div><strong>Entrega:</strong> ${encontrado.modalidad_entrega || encontrado.entrega || '—'} · <strong>Pago:</strong> ${encontrado.metodo_pago || encontrado.pago || '—'}</div>
+                            <div><strong>Distrito:</strong> ${encontrado.distrito || '—'}</div>
+                            ${encontrado.resumen_items ? `<div class="mt-1"><strong>Detalle:</strong> ${encontrado.resumen_items}</div>` : ''}
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center pt-2 border-top">
+                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="mostrarComprobantePedido(window._pedidosRastreados['${pid}'])">
+                                <i class="bi bi-receipt me-1"></i>Ver Constancia
+                            </button>
+                            <div>
+                                <span class="small text-muted me-1">Total</span>
+                                <strong style="color:var(--c-ocean);font-size:1.1rem;">S/ ${totalNum.toFixed(2)}</strong>
+                            </div>
+                        </div>
                     </div>
-                    <div class="small text-muted mb-2">
-                        <div><strong>Cliente:</strong> ${encontrado.cliente_nombre || encontrado.nombre || '—'}</div>
-                        <div><strong>Entrega:</strong> ${encontrado.modalidad_entrega || encontrado.entrega || '—'} · <strong>Pago:</strong> ${encontrado.metodo_pago || encontrado.pago || '—'}</div>
-                        <div><strong>Distrito:</strong> ${encontrado.distrito || '—'}</div>
-                        ${encontrado.resumen_items ? `<div class="mt-1"><strong>Detalle:</strong> ${encontrado.resumen_items}</div>` : ''}
-                    </div>
-                    <div class="d-flex justify-content-between align-items-center pt-2 border-top">
-                        <span class="small text-muted">Total</span>
-                        <strong style="color:var(--c-ocean);font-size:1.1rem;">S/ ${Number(encontrado.total || 0).toFixed(2)}</strong>
-                    </div>
-                </div>
-            `;
-        } catch {
-            box.innerHTML = `<div class="alert alert-danger small mb-0">No se pudo consultar el estado ahora. Intenta de nuevo en unos segundos.</div>`;
+                `;
+            }).join('');
+        });
+    }
+
+    // ── CONFIGURADOR DE CRISTALES Y MODAL DETALLE ──
+    function setupLensConfig(producto) {
+        const wrap = document.getElementById('lensConfigWrap');
+        const sel = document.getElementById('detLunaSelect');
+        const chk = document.getElementById('detTieneMedida');
+        const fields = document.getElementById('detMedidaFields');
+        const priceEl = document.getElementById('detPrice');
+        if (!wrap || !sel) return;
+
+        const esSol = (producto.tipo || '').toLowerCase().includes('sol');
+        wrap.classList.toggle('d-none', esSol);
+        sel.value = 'Solo montura';
+        if (chk) chk.checked = false;
+        if (fields) fields.classList.add('d-none');
+        ['detMedidaOD', 'detMedidaOI', 'detMedidaDIP'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = '';
+        });
+
+        sel.onchange = () => {
+            const extra = Number(sel.selectedOptions[0]?.dataset.extra || 0);
+            if (priceEl) priceEl.textContent = `S/ ${(Number(producto.precio) + extra).toFixed(2)}`;
+        };
+        if (chk) {
+            chk.onchange = () => fields?.classList.toggle('d-none', !chk.checked);
         }
-    });
+    }
 
-    // ── MODAL DETALLE ──
     window.verDetalle = function (id) {
         const p = STATE.productos.find(x => x.id === id);
         if (!p) return;
@@ -567,6 +690,7 @@
         document.getElementById('detCatBadge').textContent = p.tipo;
         document.getElementById('detSkuBadge').textContent = `SKU: FLO-${String(p.id).padStart(4, '0')}`;
         document.getElementById('detMat').textContent = p.tipo.includes('Sol') ? 'Policarbonato UV400' : 'Acetato Flex / TR90';
+        setupLensConfig(p);
         const sb = document.getElementById('detStockBadge');
         if (p.stock === 0) { sb.className = 'badge bg-danger'; sb.textContent = 'Agotado'; }
         else { sb.className = 'badge bg-success'; sb.innerHTML = `<i class="bi bi-check-circle me-1"></i>En Stock (${p.stock})`; }
@@ -586,7 +710,18 @@
     };
     document.getElementById('detAddBtn')?.addEventListener('click', () => {
         if (!STATE.detProduct) return;
-        agregarAlCarrito(STATE.detProduct.id);
+        const sel = document.getElementById('detLunaSelect');
+        const chk = document.getElementById('detTieneMedida');
+        const luna = sel?.value || 'Solo montura';
+        const extra = Number(sel?.selectedOptions[0]?.dataset.extra || 0);
+        let medida = '';
+        if (chk?.checked) {
+            const od = document.getElementById('detMedidaOD')?.value.trim();
+            const oi = document.getElementById('detMedidaOI')?.value.trim();
+            const dip = document.getElementById('detMedidaDIP')?.value.trim();
+            medida = [od ? `OD:${od}` : '', oi ? `OI:${oi}` : '', dip ? `DIP:${dip}` : ''].filter(Boolean).join(' | ');
+        }
+        agregarAlCarrito(STATE.detProduct.id, { luna, extra, medida });
         bootstrap.Modal.getInstance(document.getElementById('detModal'))?.hide();
     });
     document.getElementById('detWappBtn')?.addEventListener('click', () => {
@@ -694,12 +829,76 @@
         c.innerHTML = favs.map(f => `<div class="fav-item"><img class="fav-img" src="${f.imagen || ''}" onerror="this.src='https://images.unsplash.com/photo-1591076482161-42ce6da69f67?w=100&q=60'" alt="${f.nombre}"><div style="flex:1;min-width:0;"><div class="fav-name">${f.nombre}</div><div style="font-size:.75rem;color:var(--c-muted);">${f.tipo}</div><div class="fav-price">S/ ${Number(f.precio).toFixed(2)}</div></div><div class="d-flex flex-column gap-1 align-items-center"><button class="fav-action-btn" onclick="agregarAlCarrito(${f.id});cerrarModalUsuario();" title="Al carrito"><i class="bi bi-bag-plus"></i></button><button class="fav-remove" onclick="toggleFavorito(${f.id});renderUserFavs();" title="Quitar"><i class="bi bi-x-circle-fill"></i></button></div></div>`).join('');
     }
 
-    function renderUserOrders() {
-        const orders = getOrders(), c = document.getElementById('pedidosList');
+    async function renderUserOrders() {
+        let orders = getOrders();
+        const c = document.getElementById('pedidosList');
         if (!c) return;
-        if (!orders.length) { c.innerHTML = '<div class="user-empty"><i class="bi bi-bag"></i><p>No tienes pedidos aún</p><small>Tus compras aparecerán aquí automáticamente</small></div>'; return; }
-        c.innerHTML = orders.map(o => `<div class="order-card"><div class="d-flex justify-content-between align-items-start mb-2"><div><div style="font-weight:600;font-size:.88rem;">Pedido #${o.id} · ${o.fecha}</div><div style="font-size:.75rem;color:var(--c-muted);">${o.entrega} · ${o.pago}</div></div><span class="order-badge">${o.estado}</span></div><div class="order-items">${o.items.map(it => `<div class="order-item-row"><span>${it.qty}x ${it.nombre}</span><span>S/ ${Number(it.subtotal).toFixed(2)}</span></div>`).join('')}</div><div class="order-total">Total: <strong style="color:var(--c-ocean);">S/ ${Number(o.total).toFixed(2)}</strong></div></div>`).join('');
+        if (!orders.length) {
+            c.innerHTML = '<div class="user-empty"><i class="bi bi-bag"></i><p>No tienes pedidos aún</p><small>Tus compras aparecerán aquí automáticamente</small></div>';
+            return;
+        }
+
+        try {
+            const res = await fetch(`${CFG.API}/pedidos`, { signal: AbortSignal.timeout(6000) });
+            if (res.ok) {
+                const payload = await res.json();
+                const remotos = Array.isArray(payload) ? payload : (payload.data || payload.pedidos || []);
+                let huboCambio = false;
+                orders = orders.map(local => {
+                    const match = remotos.find(r => String(r.id) === String(local.id));
+                    if (match && match.estado && match.estado !== local.estado) {
+                        huboCambio = true;
+                        return { ...local, estado: match.estado };
+                    }
+                    return local;
+                });
+                if (huboCambio) saveOrders(orders);
+            }
+        } catch {
+            // Mantenemos copia local si no hay conexión
+        }
+
+        window._pedidosUsuarioCache = {};
+        c.innerHTML = orders.map(o => {
+            window._pedidosUsuarioCache[o.id] = o;
+            return `
+            <div class="order-card">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <div>
+                        <div style="font-weight:600;font-size:.88rem;">Pedido #${o.id} · ${o.fecha}</div>
+                        <div style="font-size:.75rem;color:var(--c-muted);">${o.entrega} · ${o.pago}</div>
+                    </div>
+                    <span class="order-badge">${o.estado || 'Pendiente'}</span>
+                </div>
+                <div class="order-items">
+                    ${(o.items || []).map(it => `<div class="order-item-row"><span>${it.qty}x ${it.nombre}</span><span>S/ ${Number(it.subtotal).toFixed(2)}</span></div>`).join('')}
+                </div>
+                <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top">
+                    <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size:.75rem;" onclick="abrirConstanciaDesdeHistorial('${o.id}')">
+                        <i class="bi bi-receipt me-1"></i>Constancia
+                    </button>
+                    <div class="order-total m-0 p-0 border-0">Total: <strong style="color:var(--c-ocean);">S/ ${Number(o.total).toFixed(2)}</strong></div>
+                </div>
+            </div>`;
+        }).join('');
     }
+
+    window.abrirConstanciaDesdeHistorial = function (id) {
+        const o = window._pedidosUsuarioCache[id];
+        if (!o) return;
+        cerrarModalUsuario();
+        mostrarComprobantePedido({
+            id: o.id,
+            cliente: o.cliente || STATE.user?.nombre || 'Cliente',
+            telefono: o.telefono || '—',
+            distrito: o.distrito || 'San Juan de Lurigancho',
+            direccion: o.direccion || '—',
+            entrega: o.entrega,
+            pago: o.pago,
+            items: o.items || [],
+            total: o.total,
+        });
+    };
 
     function renderUserRecetas() {
         const recs = getRecetas(), c = document.getElementById('recetasList');
@@ -1067,89 +1266,9 @@
     document.querySelectorAll('#starRating input').forEach(input => input.addEventListener('change', function () { document.getElementById('ratingLabel').textContent = RATING_LABELS[this.value] || ''; }));
     document.getElementById('reviewModal')?.addEventListener('click', function (e) { if (e.target === this) cerrarModalResena(); });
     function initReviews() { renderReviews(); if (!localStorage.getItem(KEY_REVIEWS)) saveReviews(DEFAULT_REVIEWS); }
-    // ── RASTREO DE PEDIDO EN VIVO (API + RESPUESTA GARANTIZADA) ──
-    function initTracking() {
-        const form = document.getElementById('trackForm');
-        if (!form) return;
-
-        form.addEventListener('submit', async e => {
-            e.preventDefault();
-            const raw = document.getElementById('trackQuery')?.value.trim() || '';
-            const q = raw.replace(/^#/, '').trim();
-            const box = document.getElementById('trackResult');
-            if (!box) return;
-
-            if (!q) {
-                box.innerHTML = `<div class="alert alert-warning small mb-0">Ingresa un número de pedido o tu WhatsApp de 9 dígitos.</div>`;
-                return;
-            }
-
-            box.innerHTML = `<div class="text-center py-3 text-muted small"><span class="spinner-border spinner-border-sm me-2"></span>Consultando pedido...</div>`;
-
-            const qDigits = q.replace(/\D/g, '');
-            const coincidePedido = p => {
-                if (!p) return false;
-                const idMatch = String(p.id ?? p.numero ?? '').trim() === q;
-                const telRaw = String(p.telefono ?? p.whatsapp ?? p.celular ?? '').replace(/\D/g, '');
-                const telMatch = qDigits.length >= 6 && telRaw.includes(qDigits);
-                return idMatch || telMatch;
-            };
-
-            let encontrado = null;
-
-            try {
-                const res = await fetch(`${CFG.API}/pedidos`, { signal: AbortSignal.timeout(8000) });
-                if (res.ok) {
-                    const payload = await res.json();
-                    const lista = Array.isArray(payload) ? payload : (payload.data || payload.pedidos || []);
-                    encontrado = lista.find(coincidePedido) || null;
-                }
-            } catch {
-                // Si el backend está dormido o falla, revisamos historial local
-            }
-
-            if (!encontrado) {
-                encontrado = getOrders().find(coincidePedido) || null;
-            }
-
-            if (!encontrado) {
-                box.innerHTML = `<div class="alert alert-warning small mb-0">No encontramos un pedido con <strong>${q}</strong>. Revisa tu número de pedido o WhatsApp.</div>`;
-                return;
-            }
-
-            const estado = encontrado.estado || 'Pendiente';
-            const badgeMap = {
-                'Pendiente': 'bg-warning text-dark',
-                'En proceso': 'bg-info text-dark',
-                'Entregado': 'bg-success text-white',
-                'Cancelado': 'bg-danger text-white',
-            };
-            const badgeClass = badgeMap[estado] || 'bg-secondary text-white';
-            const totalNum = Number(encontrado.total || 0);
-
-            box.innerHTML = `
-                <div class="p-3 rounded-3 border" style="background:var(--c-mist);">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <strong>Pedido #${encontrado.id ?? encontrado.numero ?? '—'}</strong>
-                        <span class="badge ${badgeClass}">${estado}</span>
-                    </div>
-                    <div class="small text-muted mb-2">
-                        <div><strong>Cliente:</strong> ${encontrado.cliente_nombre || encontrado.cliente || encontrado.nombre || '—'}</div>
-                        <div><strong>Entrega:</strong> ${encontrado.modalidad_entrega || encontrado.entrega || '—'} · <strong>Pago:</strong> ${encontrado.metodo_pago || encontrado.pago || '—'}</div>
-                        <div><strong>Distrito:</strong> ${encontrado.distrito || '—'}</div>
-                        ${encontrado.resumen_items ? `<div class="mt-1"><strong>Detalle:</strong> ${encontrado.resumen_items}</div>` : ''}
-                    </div>
-                    <div class="d-flex justify-content-between align-items-center pt-2 border-top">
-                        <span class="small text-muted">Total</span>
-                        <strong style="color:var(--c-ocean);font-size:1.1rem;">S/ ${totalNum.toFixed(2)}</strong>
-                    </div>
-                </div>
-            `;
-        });
-    }
 
     // ── INIT ──
-   function init() {
+    function init() {
         buildHero(); initTheme(); initAuth(); initBot(); initUpload(); initClock();
         loadCart(); fetchProductos(); initObserver(); initCountdown(); initCounters();
         initBackToTop(); initReveal(); initGoogleAuth(); initReviews(); initTracking();
