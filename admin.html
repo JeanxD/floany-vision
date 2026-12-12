@@ -291,6 +291,42 @@
             margin-top: 0.25rem;
         }
 
+        /* CHARTS */
+        .chart-card {
+            background: var(--card);
+            border-radius: 20px;
+            padding: 1.25rem 1.4rem;
+            box-shadow: var(--sh);
+            border: 1px solid var(--border);
+            height: 100%;
+        }
+
+        .chart-card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            margin-bottom: 0.9rem;
+        }
+
+        .chart-card-title {
+            font-family: var(--ff-d);
+            font-size: 1.18rem;
+            font-weight: 700;
+            color: var(--ink);
+        }
+
+        .chart-card-sub {
+            font-size: 0.75rem;
+            color: var(--muted);
+        }
+
+        .chart-wrap {
+            position: relative;
+            height: 245px;
+            width: 100%;
+        }
+
         /* PANEL */
         .panel-section {
             display: none;
@@ -801,6 +837,62 @@
             </div>
         </div>
 
+        <!-- GRÁFICOS EN TIEMPO REAL (CHART.JS) -->
+        <div class="row g-4 mb-4">
+            <div class="col-lg-7">
+                <div class="chart-card">
+                    <div class="chart-card-header">
+                        <div>
+                            <div class="chart-card-title"><i class="bi bi-graph-up-arrow me-2" style="color:var(--ocean);"></i>Ingresos por Fecha (S/)</div>
+                            <div class="chart-card-sub">Pedidos activos y ventas directas registradas</div>
+                        </div>
+                    </div>
+                    <div class="chart-wrap">
+                        <canvas id="chartIngresosFecha"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-5">
+                <div class="chart-card">
+                    <div class="chart-card-header">
+                        <div>
+                            <div class="chart-card-title"><i class="bi bi-pie-chart me-2" style="color:var(--ocean);"></i>Pedidos por Estado</div>
+                            <div class="chart-card-sub">Distribución actual del flujo de pedidos</div>
+                        </div>
+                    </div>
+                    <div class="chart-wrap">
+                        <canvas id="chartPedidosEstado"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="chart-card">
+                    <div class="chart-card-header">
+                        <div>
+                            <div class="chart-card-title"><i class="bi bi-bar-chart-steps me-2" style="color:var(--ocean);"></i>Stock por Categoría</div>
+                            <div class="chart-card-sub">Unidades disponibles en inventario</div>
+                        </div>
+                    </div>
+                    <div class="chart-wrap">
+                        <canvas id="chartStockCategoria"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="chart-card">
+                    <div class="chart-card-header">
+                        <div>
+                            <div class="chart-card-title"><i class="bi bi-wallet2 me-2" style="color:var(--ocean);"></i>Pedidos por Método de Pago</div>
+                            <div class="chart-card-sub">Preferencia de pago de los clientes</div>
+                        </div>
+                    </div>
+                    <div class="chart-wrap">
+                        <canvas id="chartMetodosPago"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="row g-4">
             <div class="col-lg-6">
                 <div class="admin-table">
@@ -1096,6 +1188,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script>
 const IS_LOCAL = ['localhost', '127.0.0.1'].includes(window.location.hostname);
 const API = IS_LOCAL ? 'http://127.0.0.1:8000' : 'https://floany-vision-2.onrender.com';
@@ -1106,6 +1199,7 @@ let LISTA_PRODUCTOS = [];
 let LISTA_PEDIDOS = [];
 let LISTA_PROVEEDORES = [];
 let LISTA_VENTAS = [];
+let CHARTS = {};
 let toastT;
 
 function toggleSidebar(force) {
@@ -1163,7 +1257,7 @@ function showSection(name, el) {
     document.getElementById('pageSubtitle').textContent = TITLES[name][1];
     toggleSidebar(false);
 
-    if (name === 'dashboard')   cargarDashboard();
+    if (name === 'dashboard')   { cargarDashboard(); renderizarGraficos(); }
     if (name === 'productos')   cargarProductos();
     if (name === 'pedidos')     cargarPedidos();
     if (name === 'proveedores') cargarProveedores();
@@ -1180,6 +1274,171 @@ async function refrescarTodo() {
         cargarVentas(),
     ]);
     poblarSelectProductosVenta();
+    renderizarGraficos();
+}
+
+/* ── GRÁFICOS EN TIEMPO REAL (CHART.JS) ── */
+function _normalizarFechaCorta(raw) {
+    if (!raw) return 'Sin fecha';
+    const str = String(raw).trim();
+    const isoMatch = str.match(/^(\d{4}-\d{2}-\d{2})/);
+    if (isoMatch) return isoMatch[1];
+    const d = new Date(str);
+    if (!Number.isNaN(d.getTime())) {
+        return d.toISOString().slice(0, 10);
+    }
+    return str.slice(0, 10);
+}
+
+function _upsertChart(key, canvasId, config) {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas || typeof Chart === 'undefined') return;
+    if (CHARTS[key]) {
+        CHARTS[key].data = config.data;
+        CHARTS[key].options = config.options;
+        CHARTS[key].update();
+        return;
+    }
+    CHARTS[key] = new Chart(canvas.getContext('2d'), config);
+}
+
+function renderizarGraficos() {
+    if (typeof Chart === 'undefined') return;
+
+    // 1. Ingresos por fecha (Pedidos no cancelados + Ventas directas)
+    const ingresosPorFecha = {};
+    LISTA_PEDIDOS.forEach(p => {
+        if ((p.estado || '').toLowerCase() === 'cancelado') return;
+        const f = _normalizarFechaCorta(p.fecha);
+        ingresosPorFecha[f] = (ingresosPorFecha[f] || 0) + (Number(p.total) || 0);
+    });
+    LISTA_VENTAS.forEach(v => {
+        const f = _normalizarFechaCorta(v.fecha);
+        ingresosPorFecha[f] = (ingresosPorFecha[f] || 0) + (Number(v.total_pagado) || 0);
+    });
+    const fechasOrdenadas = Object.keys(ingresosPorFecha).sort().slice(-10);
+    const valoresFecha = fechasOrdenadas.map(f => Number(ingresosPorFecha[f].toFixed(2)));
+
+    _upsertChart('ingresos', 'chartIngresosFecha', {
+        type: 'line',
+        data: {
+            labels: fechasOrdenadas.length ? fechasOrdenadas : ['Sin datos'],
+            datasets: [{
+                label: 'Ingresos (S/)',
+                data: valoresFecha.length ? valoresFecha : [0],
+                borderColor: '#1a6b8a',
+                backgroundColor: 'rgba(26, 107, 138, 0.14)',
+                pointBackgroundColor: '#0e4d64',
+                borderWidth: 2.5,
+                tension: 0.35,
+                fill: true,
+            }],
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: { callback: v => `S/ ${v}` },
+                    grid: { color: 'rgba(12,31,44,0.06)' },
+                },
+                x: { grid: { display: false } },
+            },
+        },
+    });
+
+    // 2. Pedidos por estado
+    const estadosOrden = ['Pendiente', 'En proceso', 'Entregado', 'Cancelado'];
+    const conteoEstados = estadosOrden.map(est =>
+        LISTA_PEDIDOS.filter(p => (p.estado || 'Pendiente') === est).length
+    );
+
+    _upsertChart('estados', 'chartPedidosEstado', {
+        type: 'doughnut',
+        data: {
+            labels: estadosOrden,
+            datasets: [{
+                data: conteoEstados,
+                backgroundColor: ['#f59e0b', '#1a6b8a', '#0f6e56', '#dc2626'],
+                borderWidth: 2,
+                borderColor: '#ffffff',
+            }],
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '62%',
+            plugins: {
+                legend: { position: 'bottom', labels: { boxWidth: 12, padding: 14, font: { size: 11.5 } } },
+            },
+        },
+    });
+
+    // 3. Stock por categoría
+    const stockSol = LISTA_PRODUCTOS
+        .filter(p => String(p.tipo || '').toLowerCase().includes('sol'))
+        .reduce((acc, p) => acc + (Number(p.stock) || 0), 0);
+    const stockMed = LISTA_PRODUCTOS
+        .filter(p => String(p.tipo || '').toLowerCase().includes('medida'))
+        .reduce((acc, p) => acc + (Number(p.stock) || 0), 0);
+
+    _upsertChart('stock', 'chartStockCategoria', {
+        type: 'bar',
+        data: {
+            labels: ['Gafas de Sol', 'Lentes de Medida'],
+            datasets: [{
+                label: 'Unidades en stock',
+                data: [stockSol, stockMed],
+                backgroundColor: ['#c9a96e', '#1a6b8a'],
+                borderRadius: 8,
+                maxBarThickness: 64,
+            }],
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: 'rgba(12,31,44,0.06)' } },
+                x: { grid: { display: false } },
+            },
+        },
+    });
+
+    // 4. Pedidos por método de pago
+    const pagosMap = {};
+    LISTA_PEDIDOS.forEach(p => {
+        const metodo = (p.metodo_pago || 'No especificado').trim();
+        pagosMap[metodo] = (pagosMap[metodo] || 0) + 1;
+    });
+    const metodosLabels = Object.keys(pagosMap);
+    const metodosValores = metodosLabels.map(k => pagosMap[k]);
+
+    _upsertChart('pagos', 'chartMetodosPago', {
+        type: 'bar',
+        data: {
+            labels: metodosLabels.length ? metodosLabels : ['Sin pedidos'],
+            datasets: [{
+                label: 'Pedidos',
+                data: metodosValores.length ? metodosValores : [0],
+                backgroundColor: ['#0e4d64', '#1a6b8a', '#c9a96e', '#0f6e56'],
+                borderRadius: 8,
+                maxBarThickness: 36,
+            }],
+        },
+        options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: 'rgba(12,31,44,0.06)' } },
+                y: { grid: { display: false } },
+            },
+        },
+    });
 }
 
 async function cargarDashboard() {
@@ -1244,6 +1503,7 @@ async function cargarProductos() {
         LISTA_PRODUCTOS = Array.isArray(data) ? data : [];
         poblarSelectProductosVenta();
         renderTablaProductos();
+        renderizarGraficos();
     } catch {
         if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-danger">Error al cargar productos</td></tr>';
     }
@@ -1365,6 +1625,7 @@ async function cargarPedidos() {
         LISTA_PEDIDOS = Array.isArray(data) ? data : [];
         actualizarIndicadoresPedidos();
         renderTablaPedidos();
+        renderizarGraficos();
     } catch {
         if (tbody) tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-danger">Error al cargar pedidos</td></tr>';
     }
@@ -1717,6 +1978,7 @@ async function cargarVentas() {
         const res  = await fetch(`${API}/ventas`);
         const data = await res.json();
         LISTA_VENTAS = Array.isArray(data) ? data : [];
+        renderizarGraficos();
         if (!LISTA_VENTAS.length) {
             tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">Sin ventas registradas</td></tr>';
             return;
