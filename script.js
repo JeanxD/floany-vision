@@ -1049,24 +1049,79 @@
         }
     }
 
-    // ── CHATBOT ──
+    // ── CHATBOT MEJORADO ──
     function initBot() {
-        const toggle = document.getElementById('botToggle'), panel = document.getElementById('botPanel'), close = document.getElementById('botClose'), icon = document.getElementById('botIcon'), msgs = document.getElementById('botMsgs');
-        toggle?.addEventListener('click', () => { const o = panel.classList.toggle('open'); icon.className = o ? 'bi bi-x-lg' : 'bi bi-chat-dots-fill'; });
-        close?.addEventListener('click', () => { panel.classList.remove('open'); icon.className = 'bi bi-chat-dots-fill'; });
+        const toggle = document.getElementById('botToggle');
+        const panel  = document.getElementById('botPanel');
+        const close  = document.getElementById('botClose');
+        const icon   = document.getElementById('botIcon');
+        const msgs   = document.getElementById('botMsgs');
+
+        toggle?.addEventListener('click', () => {
+            const o = panel.classList.toggle('open');
+            if (icon) icon.className = o ? 'bi bi-x-lg' : 'bi bi-chat-dots-fill';
+        });
+
+        close?.addEventListener('click', () => {
+            panel.classList.remove('open');
+            if (icon) icon.className = 'bi bi-chat-dots-fill';
+        });
+
+        function appendBotMessage(html) {
+            if (!msgs) return;
+            msgs.innerHTML += `<div class="bbl bbl-bot">${html}</div>`;
+            msgs.scrollTop = msgs.scrollHeight;
+        }
+
+        function appendUserMessage(text) {
+            if (!msgs) return;
+            msgs.innerHTML += `<div class="bbl bbl-user">${text}</div>`;
+            msgs.scrollTop = msgs.scrollHeight;
+        }
+
         window.botAccion = function (op) {
             const MAP = {
-                catalogo: { user: '🕶️ Ver catálogo', bot: 'Te llevo al catálogo. Filtra por tipo de lente.', fn: () => document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth' }) },
-                receta:   { user: '📄 Cotizar receta', bot: 'Sube tu prescripción y te cotizamos en minutos.', fn: () => document.getElementById('receta')?.scrollIntoView({ behavior: 'smooth' }) },
-                examen:   { user: '📅 Agendar examen', bot: 'Para tu examen gratuito en SJL:', extra: `<a href="https://wa.me/${CFG.WAPP}?text=Hola%20Floany,%20deseo%20agendar%20examen" target="_blank" class="bot-opt mt-1 d-inline-flex align-items-center gap-1" style="background:var(--c-whatsapp);color:#fff;border:none;"><i class="bi bi-whatsapp"></i> Coordinar</a>` },
-                asesor:   { user: '💬 Especialista', bot: 'Te conecto:', extra: `<a href="https://wa.me/${CFG.WAPP}?text=Hola%20Floany,%20necesito%20asesoría" target="_blank" class="bot-opt mt-1 d-inline-flex align-items-center gap-1" style="background:var(--c-ink);color:#fff;border:none;"><i class="bi bi-person-fill"></i> Conectar</a>` },
+                catalogo: {
+                    user: '🕶️ Ver catálogo',
+                    bot: 'Te llevo al catálogo. Puedes filtrar por Gafas de Sol o Lentes de Medida.',
+                    fn: () => document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth' }),
+                },
+                receta: {
+                    user: '📄 Cotizar receta',
+                    bot: 'Sube tu receta en la sección de abajo o envíala directo por WhatsApp:',
+                    extra: `<a href="https://wa.me/${CFG.WAPP}?text=${encodeURIComponent('Hola Floany Visión, quiero cotizar una receta médica.')}" target="_blank" class="bot-opt mt-1 d-inline-flex align-items-center gap-1" style="background:var(--c-whatsapp);color:#fff;border:none;"><i class="bi bi-whatsapp"></i> Enviar receta por WhatsApp</a>`,
+                    fn: () => document.getElementById('receta')?.scrollIntoView({ behavior: 'smooth' }),
+                },
+                rastrear: {
+                    user: '📦 Rastrear mi pedido',
+                    bot: 'Te abro la ventana para consultar tu pedido por número o WhatsApp.',
+                    fn: () => {
+                        const el = document.getElementById('trackModal');
+                        if (el && window.bootstrap) bootstrap.Modal.getOrCreateInstance(el).show();
+                    },
+                },
+                examen: {
+                    user: '📅 Agendar examen',
+                    bot: 'Atendemos en Av. Las Flores de Primavera 1060, SJL (Lun – Sáb, 9:00 am – 8:00 pm):',
+                    extra: `<a href="https://wa.me/${CFG.WAPP}?text=${encodeURIComponent('Hola Floany Visión, deseo agendar una consulta/examen visual en SJL.')}" target="_blank" class="bot-opt mt-1 d-inline-flex align-items-center gap-1" style="background:var(--c-whatsapp);color:#fff;border:none;"><i class="bi bi-whatsapp"></i> Coordinar cita</a>`,
+                },
+                asesor: {
+                    user: '💬 Especialista',
+                    bot: 'Te conecto con un especialista de Floany Visión:',
+                    extra: `<a href="https://wa.me/${CFG.WAPP}?text=${encodeURIComponent('Hola Floany Visión, necesito asesoría con un especialista.')}" target="_blank" class="bot-opt mt-1 d-inline-flex align-items-center gap-1" style="background:var(--c-ink);color:#fff;border:none;"><i class="bi bi-person-fill"></i> Chatear ahora</a>`,
+                },
             };
-            const item = MAP[op]; if (!item) return;
-            msgs.innerHTML += `<div class="bbl bbl-user">${item.user}</div>`;
-            setTimeout(() => { msgs.innerHTML += `<div class="bbl bbl-bot">${item.bot}${item.extra ? '<br>' + item.extra : ''}</div>`; msgs.scrollTop = msgs.scrollHeight; item.fn?.(); }, 500);
+
+            const item = MAP[op];
+            if (!item) return;
+
+            appendUserMessage(item.user);
+            setTimeout(() => {
+                appendBotMessage(`${item.bot}${item.extra ? '<br>' + item.extra : ''}`);
+                item.fn?.();
+            }, 350);
         };
     }
-
     // ── RELOJ ──
     function initClock() {
         function tick() {
