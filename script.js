@@ -774,6 +774,17 @@
         }
     }
 
+    function initDetalleModal() {
+        document.querySelector('#detModal .btn-close')?.addEventListener('click', e => {
+            e.preventDefault();
+            const modalEl = document.getElementById('detModal');
+            if (modalEl && window.bootstrap) {
+                const inst = bootstrap.Modal.getInstance(modalEl) || bootstrap.Modal.getOrCreateInstance(modalEl);
+                inst.hide();
+            }
+        });
+    }
+
     window.verDetalle = function (id) {
         const p = STATE.productos.find(x => x.id === id);
         if (!p) return;
@@ -1122,6 +1133,7 @@
             }, 350);
         };
     }
+
     // ── RELOJ ──
     function initClock() {
         function tick() {
@@ -1420,8 +1432,8 @@
     // ── INIT ──
     function init() {
         buildHero(); initTheme(); initAuth(); initBot(); initUpload(); initClock();
-        loadCart(); fetchProductos(); initObserver(); initCountdown(); initCounters();
-        initBackToTop(); initReveal(); initGoogleAuth(); initReviews(); initTracking();
+        initDetalleModal(); loadCart(); fetchProductos(); initObserver(); initCountdown();
+        initCounters(); initBackToTop(); initReveal(); initGoogleAuth(); initReviews(); initTracking();
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();
