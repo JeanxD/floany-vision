@@ -9,7 +9,7 @@
 
     const IS_LOCAL = ['localhost', '127.0.0.1'].includes(window.location.hostname);
     const CFG = {
-        API:         IS_LOCAL ? 'http://127.0.0.1:8000' : 'https://floany-vision-2.onrender.com',
+        API:         IS_LOCAL ? 'http://127.0.0.1:8000' : 'https://floany-vision-1.onrender.com',
         WAPP:        '51912796290',
         KEY_CART:    'floany_cart_v2',
         KEY_USER:    'floany_user',
