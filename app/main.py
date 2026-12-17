@@ -1,14 +1,16 @@
 """
-FLOANY VISIÓN Y SALUD — API BACKEND v2.0
-FastAPI + SQLAlchemy + JWT
+FLOANY VISIÓN Y SALUD — API BACKEND v2.1
+FastAPI + SQLAlchemy + JWT + Reseñas (Supabase)
 """
 
+import os
+from typing import List, Optional
+from datetime import datetime, timedelta
+import httpx
 from fastapi import FastAPI, Depends, HTTPException, status, Query
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
-from typing import List, Optional
-from datetime import datetime, timedelta
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from passlib.context import CryptContext
 import jwt
 
@@ -18,8 +20,8 @@ models.Base.metadata.create_all(bind=database.engine)
 
 app = FastAPI(
     title="Floany Visión — API Comercial",
-    description="Sistema de ventas, inventario y autenticación para Floany Visión y Salud.",
-    version="2.0.0",
+    description="Sistema de ventas, inventario, pedidos, reseñas y autenticación para Floany Visión y Salud.",
+    version="2.1.0",
     docs_url="/docs",
     redoc_url="/redoc",
 )
@@ -33,12 +35,16 @@ app.add_middleware(
 )
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-SECRET_KEY = "FloanyVision_JWT_Key_2026_Secure"
+SECRET_KEY = os.getenv("JWT_SECRET_KEY", "FloanyVision_JWT_Key_2026_Secure")
 ALGORITHM = "HS256"
+
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
+SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_KEY") or os.getenv("SUPABASE_KEY", "")
+TABLA_RESENAS = "resenas_clientes"
 
 
 # ─────────────────────────────────────────
-# ESQUEMAS AUTH LOCALES
+# ESQUEMAS AUTH LOCALES Y RESEÑAS
 # ─────────────────────────────────────────
 class UserRegister(BaseModel):
     nombre: str
@@ -51,8 +57,16 @@ class UserLogin(BaseModel):
     password: str
 
 
+class ResenaCreate(BaseModel):
+    nombre: str = Field(..., min_length=1, max_length=120)
+    producto: Optional[str] = Field(default="Floany Visión", max_length=150)
+    rating: int = Field(..., ge=1, le=5)
+    texto: str = Field(..., min_length=10, max_length=1000)
+    verificado: bool = False
+
+
 # ─────────────────────────────────────────
-# HELPER: DECODIFICAR TOKEN
+# HELPERS
 # ─────────────────────────────────────────
 def decode_token(token: str) -> dict:
     try:
@@ -63,6 +77,20 @@ def decode_token(token: str) -> dict:
         raise HTTPException(status_code=401, detail="Token inválido.")
 
 
+def _headers_supabase() -> dict:
+    if not SUPABASE_URL or not SUPABASE_KEY:
+        raise HTTPException(
+            status_code=500,
+            detail="Falta configurar SUPABASE_URL o SUPABASE_SERVICE_KEY en el servidor.",
+        )
+    return {
+        "apikey": SUPABASE_KEY,
+        "Authorization": f"Bearer {SUPABASE_KEY}",
+        "Content-Type": "application/json",
+        "Prefer": "return=representation",
+    }
+
+
 # ─────────────────────────────────────────
 # RUTA RAÍZ
 # ─────────────────────────────────────────
@@ -70,7 +98,7 @@ def decode_token(token: str) -> dict:
 def health_check():
     return {
         "status": "ok",
-        "sistema": "Floany Visión API v2.0",
+        "sistema": "Floany Visión API v2.1",
         "fecha": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }
 
@@ -222,10 +250,10 @@ def eliminar_producto(producto_id: int, db: Session = Depends(database.get_db)):
 def realizar_venta(venta: schemas.VentaCreate, db: Session = Depends(database.get_db)):
     """
     Procesa una venta:
-    1. Verifica que el producto exista y tenga stock suficiente.
-    2. Calcula el total.
-    3. Deduce el stock.
-    4. Registra la venta en historial.
+1. Verifica que el producto exista y tenga stock suficiente.
+2. Calcula el total.
+3. Deduce el stock.
+4. Registra la venta en historial.
     """
     p = db.query(models.Producto).filter(models.Producto.id == venta.producto_id).first()
     if not p:
@@ -375,6 +403,69 @@ def actualizar_estado_pedido(
     db.commit()
     db.refresh(pedido)
     return pedido
+
+
+# ─────────────────────────────────────────
+# RESEÑAS (SUPABASE REST)
+# ─────────────────────────────────────────
+@app.get("/resenas", tags=["Reseñas"])
+async def listar_resenas():
+    """Lista reseñas aprobadas desde Supabase."""
+    url = f"{SUPABASE_URL}/rest/v1/{TABLA_RESENAS}"
+    params = {
+        "select": "*",
+        "aprobada": "eq.true",
+        "order": "creado_en.desc",
+    }
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        resp = await client.get(url, headers=_headers_supabase(), params=params)
+
+    if resp.status_code >= 400:
+        raise HTTPException(status_code=resp.status_code, detail=resp.text)
+
+    filas = resp.json()
+    return [
+        {
+            "id": f.get("id"),
+            "nombre": f.get("autor_nombre", "Cliente"),
+            "producto": f.get("producto") or "Floany Visión",
+            "rating": f.get("calificacion", 5),
+            "texto": f.get("comentario", ""),
+            "fecha": str(f.get("creado_en", ""))[:10],
+            "verificado": bool(f.get("verificado", f.get("aprobada", False))),
+        }
+        for f in filas
+    ]
+
+
+@app.post("/resenas", status_code=status.HTTP_201_CREATED, tags=["Reseñas"])
+async def crear_resena(payload: ResenaCreate):
+    """Registra una nueva reseña en Supabase."""
+    url = f"{SUPABASE_URL}/rest/v1/{TABLA_RESENAS}"
+    registro = {
+        "autor_nombre": payload.nombre.strip(),
+        "producto": (payload.producto or "Floany Visión").strip(),
+        "calificacion": payload.rating,
+        "comentario": payload.texto.strip(),
+        "verificado": payload.verificado,
+        "aprobada": True,
+    }
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        resp = await client.post(url, headers=_headers_supabase(), json=registro)
+
+    if resp.status_code >= 400:
+        raise HTTPException(status_code=resp.status_code, detail=resp.text)
+
+    creada = resp.json()[0] if resp.json() else registro
+    return {
+        "id": creada.get("id"),
+        "nombre": creada.get("autor_nombre", registro["autor_nombre"]),
+        "producto": creada.get("producto", registro["producto"]),
+        "rating": creada.get("calificacion", registro["calificacion"]),
+        "texto": creada.get("comentario", registro["comentario"]),
+        "fecha": str(creada.get("creado_en", ""))[:10],
+        "verificado": bool(creada.get("verificado", registro["verificado"])),
+    }
 
 
 # ─────────────────────────────────────────
