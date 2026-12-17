@@ -1342,7 +1342,7 @@
         updateFavBtns();
     }
 
-    // ── SISTEMA DE RESEÑAS ──
+    // ── SISTEMA DE RESEÑAS (CONECTADO A API + RESPALDO LOCAL) ──
     const KEY_REVIEWS = 'floany_reviews';
     const DEFAULT_REVIEWS = [
         { id: 1, nombre: 'Carlos Mendoza', producto: 'Floany Visión', rating: 5, texto: 'Excelente atención en San Juan de Lurigancho. Subí mi receta médica, me cotizaron súper rápido por WhatsApp y el producto superó mis expectativas.', fecha: '2026-05-15', verificado: true },
@@ -1353,82 +1353,231 @@
     ];
     const RATING_LABELS = { 1: 'Malo 😞', 2: 'Regular 😐', 3: 'Bueno 🙂', 4: 'Muy bueno 😊', 5: 'Excelente ⭐' };
     let reviewsShown = 3;
+    let CACHE_REVIEWS = [];
 
-    function getReviews() { try { const s = localStorage.getItem(KEY_REVIEWS); return s ? JSON.parse(s) : DEFAULT_REVIEWS; } catch { return DEFAULT_REVIEWS; } }
-    function saveReviews(r) { localStorage.setItem(KEY_REVIEWS, JSON.stringify(r)); }
-    function formatDate(d) { return new Date(d).toLocaleDateString('es-PE', { day: 'numeric', month: 'long', year: 'numeric' }); }
+    function _normalizarResena(r = {}) {
+        return {
+            id: r.id ?? Date.now() + Math.random(),
+            nombre: r.nombre || r.autor_nombre || 'Cliente',
+            producto: r.producto || 'Floany Visión',
+            rating: Number(r.rating ?? r.calificacion ?? 5),
+            texto: r.texto || r.comentario || '',
+            fecha: r.fecha || r.creado_en || new Date().toISOString().split('T')[0],
+            verificado: Boolean(r.verificado ?? r.aprobada ?? false),
+        };
+    }
+
+    function getReviewsLocal() {
+        try {
+            const s = localStorage.getItem(KEY_REVIEWS);
+            return s ? JSON.parse(s) : DEFAULT_REVIEWS;
+        } catch {
+            return DEFAULT_REVIEWS;
+        }
+    }
+
+    function saveReviewsLocal(r) {
+        try {
+            localStorage.setItem(KEY_REVIEWS, JSON.stringify(r));
+        } catch {}
+    }
+
+    async function fetchReviewsRemotas() {
+        try {
+            const res = await fetch(`${CFG.API}/resenas`, { signal: AbortSignal.timeout(7000) });
+            if (!res.ok) throw new Error();
+            const payload = await res.json();
+            const arr = Array.isArray(payload) ? payload : (payload.data || payload.resenas || []);
+            if (Array.isArray(arr) && arr.length) {
+                CACHE_REVIEWS = arr.map(_normalizarResena);
+                saveReviewsLocal(CACHE_REVIEWS);
+                return CACHE_REVIEWS;
+            }
+            if (Array.isArray(arr) && arr.length === 0) {
+                CACHE_REVIEWS = [];
+                saveReviewsLocal([]);
+                return [];
+            }
+        } catch {
+            // Si el backend no tiene /resenas aún o está dormido, usamos respaldo local
+        }
+        CACHE_REVIEWS = getReviewsLocal().map(_normalizarResena);
+        return CACHE_REVIEWS;
+    }
+
+    function formatDate(d) {
+        const dt = new Date(d);
+        if (Number.isNaN(dt.getTime())) return String(d || '');
+        return dt.toLocaleDateString('es-PE', { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
     function starsHTML(rating, size = '.9rem') {
         return Array.from({ length: 5 }, (_, i) => `<i class="bi bi-star${i < rating ? '-fill' : ''}" style="color:${i < rating ? 'var(--c-gold)' : '#ddd'};font-size:${size};"></i>`).join('');
     }
-    function renderReviews() {
-        const reviews = getReviews(), grid = document.getElementById('reviewsGrid'), empty = document.getElementById('reviewsEmpty'), loadMore = document.getElementById('loadMoreWrap');
+
+    function renderReviews(reviews = CACHE_REVIEWS) {
+        const grid = document.getElementById('reviewsGrid');
+        const empty = document.getElementById('reviewsEmpty');
+        const loadMore = document.getElementById('loadMoreWrap');
         if (!grid) return;
+
         updateRatingStats(reviews);
-        if (!reviews.length) { grid.innerHTML = ''; empty.style.display = 'block'; loadMore.style.display = 'none'; return; }
-        empty.style.display = 'none';
+
+        if (!reviews.length) {
+            grid.innerHTML = '';
+            if (empty) empty.style.display = 'block';
+            if (loadMore) loadMore.style.display = 'none';
+            return;
+        }
+
+        if (empty) empty.style.display = 'none';
         grid.innerHTML = reviews.slice(0, reviewsShown).map(r => `
             <div class="col-md-6 col-lg-4"><div class="review-card">
                 <div class="d-flex align-items-center gap-2 mb-2">
-                    <div class="review-avatar">${r.nombre.charAt(0).toUpperCase()}</div>
-                    <div><div class="review-author">${r.nombre}${r.verificado ? '<i class="bi bi-patch-check-fill text-primary ms-1" style="font-size:.8rem;" title="Compra verificada"></i>' : ''}</div><div class="review-date">${formatDate(r.fecha)}</div></div>
+                    <div class="review-avatar">${String(r.nombre || 'C').charAt(0).toUpperCase()}</div>
+                    <div>
+                        <div class="review-author">${r.nombre}${r.verificado ? '<i class="bi bi-patch-check-fill text-primary ms-1" style="font-size:.8rem;" title="Compra verificada"></i>' : ''}</div>
+                        <div class="review-date">${formatDate(r.fecha)}</div>
+                    </div>
                 </div>
                 <div class="d-flex gap-1 mb-2">${starsHTML(r.rating)}</div>
                 <p class="review-text">"${r.texto}"</p>
-                ${r.producto !== 'Floany Visión' ? `<span class="review-product-tag"><i class="bi bi-eyeglasses me-1"></i>${r.producto}</span>` : ''}
+                ${r.producto && r.producto !== 'Floany Visión' ? `<span class="review-product-tag"><i class="bi bi-eyeglasses me-1"></i>${r.producto}</span>` : ''}
             </div></div>`).join('');
-        loadMore.style.display = reviews.length > reviewsShown ? 'block' : 'none';
+
+        if (loadMore) loadMore.style.display = reviews.length > reviewsShown ? 'block' : 'none';
     }
+
     function updateRatingStats(reviews) {
-        if (!reviews.length) return;
-        const avg = (reviews.reduce((a, r) => a + r.rating, 0) / reviews.length).toFixed(1);
+        if (!reviews.length) {
+            if (document.getElementById('ratingAvg')) document.getElementById('ratingAvg').textContent = '0.0';
+            if (document.getElementById('ratingCount')) document.getElementById('ratingCount').textContent = 'Basado en 0 reseñas';
+            for (let s = 1; s <= 5; s++) {
+                if (document.getElementById(`bar${s}`)) document.getElementById(`bar${s}`).style.width = '0%';
+                if (document.getElementById(`pct${s}`)) document.getElementById(`pct${s}`).textContent = '0%';
+            }
+            return;
+        }
+        const avg = (reviews.reduce((a, r) => a + Number(r.rating || 0), 0) / reviews.length).toFixed(1);
         if (document.getElementById('ratingAvg')) document.getElementById('ratingAvg').textContent = avg;
         if (document.getElementById('ratingCount')) document.getElementById('ratingCount').textContent = `Basado en ${reviews.length} reseña${reviews.length !== 1 ? 's' : ''}`;
         if (document.getElementById('ratingStarsBig')) document.getElementById('ratingStarsBig').innerHTML = starsHTML(Math.round(parseFloat(avg)), '1.2rem');
         for (let s = 1; s <= 5; s++) {
-            const pct = Math.round((reviews.filter(r => r.rating === s).length / reviews.length) * 100);
+            const pct = Math.round((reviews.filter(r => Number(r.rating) === s).length / reviews.length) * 100);
             if (document.getElementById(`bar${s}`)) document.getElementById(`bar${s}`).style.width = pct + '%';
             if (document.getElementById(`pct${s}`)) document.getElementById(`pct${s}`).textContent = pct + '%';
         }
     }
-    window.mostrarMasResenas = function () { reviewsShown += 3; renderReviews(); };
+
+    window.mostrarMasResenas = function () {
+        reviewsShown += 3;
+        renderReviews();
+    };
+
     window.abrirModalResena = function () {
         const select = document.getElementById('reviewProducto');
-        if (select && STATE.productos.length) select.innerHTML = '<option value="">Reseña general de Floany Visión</option>' + STATE.productos.map(p => `<option value="${p.nombre}">${p.nombre}</option>`).join('');
+        if (select && STATE.productos.length) {
+            select.innerHTML = '<option value="">Reseña general de Floany Visión</option>' + STATE.productos.map(p => `<option value="${p.nombre}">${p.nombre}</option>`).join('');
+        }
         const nombreInput = document.getElementById('reviewNombre');
         if (nombreInput && STATE.user) nombreInput.value = STATE.user.nombre || '';
-        document.getElementById('reviewModal').classList.add('open');
+        document.getElementById('reviewModal')?.classList.add('open');
     };
+
     window.cerrarModalResena = function () {
-        document.getElementById('reviewModal').classList.remove('open');
-        document.getElementById('reviewTexto').value = '';
-        document.getElementById('reviewError').style.display = 'none';
-        document.getElementById('charCount').textContent = '0';
+        document.getElementById('reviewModal')?.classList.remove('open');
+        const txt = document.getElementById('reviewTexto');
+        if (txt) txt.value = '';
+        const err = document.getElementById('reviewError');
+        if (err) err.style.display = 'none';
+        const cnt = document.getElementById('charCount');
+        if (cnt) cnt.textContent = '0';
         document.querySelectorAll('#starRating input').forEach(i => { i.checked = false; });
-        document.getElementById('ratingLabel').textContent = '';
+        const lbl = document.getElementById('ratingLabel');
+        if (lbl) lbl.textContent = '';
     };
-    window.enviarResena = function () {
-        const nombre = document.getElementById('reviewNombre').value.trim();
-        const texto = document.getElementById('reviewTexto').value.trim();
+
+    window.enviarResena = async function () {
+        const nombre = document.getElementById('reviewNombre')?.value.trim() || '';
+        const texto = document.getElementById('reviewTexto')?.value.trim() || '';
         const rating = parseInt(document.querySelector('#starRating input:checked')?.value || 0, 10);
-        const producto = document.getElementById('reviewProducto').value || 'Floany Visión';
+        const producto = document.getElementById('reviewProducto')?.value || 'Floany Visión';
         const errEl = document.getElementById('reviewError');
-        if (!nombre) { errEl.textContent = 'Por favor ingresa tu nombre.'; errEl.style.display = 'block'; return; }
-        if (!rating) { errEl.textContent = 'Por favor selecciona una calificación.'; errEl.style.display = 'block'; return; }
-        if (!texto || texto.length < 10) { errEl.textContent = 'El comentario debe tener al menos 10 caracteres.'; errEl.style.display = 'block'; return; }
-        errEl.style.display = 'none';
-        const reviews = getReviews();
-        reviews.unshift({ id: Date.now(), nombre, producto, rating, texto, fecha: new Date().toISOString().split('T')[0], verificado: !!STATE.user });
-        saveReviews(reviews);
+
+        if (!nombre) {
+            if (errEl) { errEl.textContent = 'Por favor ingresa tu nombre.'; errEl.style.display = 'block'; }
+            return;
+        }
+        if (!rating) {
+            if (errEl) { errEl.textContent = 'Por favor selecciona una calificación.'; errEl.style.display = 'block'; }
+            return;
+        }
+        if (!texto || texto.length < 10) {
+            if (errEl) { errEl.textContent = 'El comentario debe tener al menos 10 caracteres.'; errEl.style.display = 'block'; }
+            return;
+        }
+        if (errEl) errEl.style.display = 'none';
+
+        const payload = {
+            nombre,
+            producto,
+            rating,
+            texto,
+            verificado: Boolean(STATE.user),
+        };
+
+        try {
+            const res = await fetch(`${CFG.API}/resenas`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+                signal: AbortSignal.timeout(8000),
+            });
+            if (res.ok) {
+                const creada = await res.json().catch(() => null);
+                const item = _normalizarResena(creada || { ...payload, fecha: new Date().toISOString().split('T')[0] });
+                CACHE_REVIEWS.unshift(item);
+                saveReviewsLocal(CACHE_REVIEWS);
+                reviewsShown = Math.max(reviewsShown, 3);
+                renderReviews();
+                cerrarModalResena();
+                toast('¡Gracias por tu reseña! Ya quedó publicada ⭐');
+                return;
+            }
+        } catch {
+            // Si aún no tienes /resenas en FastAPI, guardamos localmente y avisamos
+        }
+
+        const localItem = _normalizarResena({ ...payload, id: Date.now(), fecha: new Date().toISOString().split('T')[0] });
+        CACHE_REVIEWS.unshift(localItem);
+        saveReviewsLocal(CACHE_REVIEWS);
         reviewsShown = Math.max(reviewsShown, 3);
         renderReviews();
         cerrarModalResena();
-        toast('¡Gracias por tu reseña! ⭐');
+        toast('Reseña guardada en este equipo (conecta /resenas en tu API para compartirla en otras PCs)');
     };
-    document.getElementById('reviewTexto')?.addEventListener('input', function () { document.getElementById('charCount').textContent = this.value.length; });
-    document.querySelectorAll('#starRating input').forEach(input => input.addEventListener('change', function () { document.getElementById('ratingLabel').textContent = RATING_LABELS[this.value] || ''; }));
-    document.getElementById('reviewModal')?.addEventListener('click', function (e) { if (e.target === this) cerrarModalResena(); });
-    function initReviews() { renderReviews(); if (!localStorage.getItem(KEY_REVIEWS)) saveReviews(DEFAULT_REVIEWS); }
 
+    document.getElementById('reviewTexto')?.addEventListener('input', function () {
+        const cnt = document.getElementById('charCount');
+        if (cnt) cnt.textContent = this.value.length;
+    });
+    document.querySelectorAll('#starRating input').forEach(input => {
+        input.addEventListener('change', function () {
+            const lbl = document.getElementById('ratingLabel');
+            if (lbl) lbl.textContent = RATING_LABELS[this.value] || '';
+        });
+    });
+    document.getElementById('reviewModal')?.addEventListener('click', function (e) {
+        if (e.target === this) cerrarModalResena();
+    });
+
+    async function initReviews() {
+        if (!localStorage.getItem(KEY_REVIEWS)) saveReviewsLocal(DEFAULT_REVIEWS);
+        CACHE_REVIEWS = getReviewsLocal().map(_normalizarResena);
+        renderReviews();
+        await fetchReviewsRemotas();
+        renderReviews();
+    }
     // ── INIT ──
     function init() {
         buildHero(); initTheme(); initAuth(); initBot(); initUpload(); initClock();
