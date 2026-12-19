@@ -723,7 +723,7 @@
         <h2>Panel Admin</h2>
         <p>Acceso exclusivo para administradores de Floany Visión</p>
         <div class="login-error" id="loginErr">Credenciales incorrectas</div>
-        <input type="email" class="login-input" id="adminEmail" placeholder="admin@floany.com">
+        <input type="email" class="login-input" id="adminEmail" placeholder="admin@floanyvision.com">
         <input type="password" class="login-input" id="adminPass" placeholder="Contraseña">
         <button class="btn-ocean" style="width:100%;justify-content:center;border-radius:12px;padding:0.75rem;" onclick="loginAdmin()">
             <i class="bi bi-shield-lock"></i> Ingresar al Panel
@@ -1159,6 +1159,7 @@
         <div class="admin-table">
             <div class="admin-table-header">
                 <div class="admin-table-title">Usuarios Registrados</div>
+                <button class="btn-ocean" onclick="cargarUsuarios()"><i class="bi bi-arrow-clockwise"></i> Actualizar</button>
             </div>
             <div id="usuariosList" class="p-3">
                 <div class="empty-state"><i class="bi bi-people"></i>Cargando usuarios...</div>
@@ -1191,9 +1192,8 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script>
 const IS_LOCAL = ['localhost', '127.0.0.1'].includes(window.location.hostname);
-const API = IS_LOCAL ? 'http://127.0.0.1:8000' : 'https://floany-vision-2.onrender.com';
-const ADMIN_EMAIL = 'admin@floany.com';
-const ADMIN_PASS  = 'floany2026admin';
+const API = IS_LOCAL ? 'http://127.0.0.1:8000' : 'https://floany-vision-1.onrender.com';
+const TOKEN_KEY = 'floany_token';
 
 let LISTA_PRODUCTOS = [];
 let LISTA_PEDIDOS = [];
@@ -1201,6 +1201,54 @@ let LISTA_PROVEEDORES = [];
 let LISTA_VENTAS = [];
 let CHARTS = {};
 let toastT;
+let _authMemoryToken = null;
+
+function getStoredToken() {
+    if (_authMemoryToken) return _authMemoryToken;
+    try {
+        const t = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
+        if (t) _authMemoryToken = t;
+        return t;
+    } catch {
+        return null;
+    }
+}
+
+function setStoredToken(token) {
+    _authMemoryToken = token;
+    try { localStorage.setItem(TOKEN_KEY, token); } catch {}
+    try { sessionStorage.setItem(TOKEN_KEY, token); } catch {}
+}
+
+function clearStoredToken() {
+    _authMemoryToken = null;
+    try { localStorage.removeItem(TOKEN_KEY); } catch {}
+    try { sessionStorage.removeItem(TOKEN_KEY); } catch {}
+    try { sessionStorage.removeItem('floany_admin'); } catch {}
+}
+
+function getAuthHeaders(extra = {}) {
+    const token = getStoredToken();
+    const headers = { ...extra };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    return headers;
+}
+
+async function apiFetch(path, options = {}, requireAuth = true) {
+    const hasBody = options.body !== undefined && options.body !== null;
+    const isForm = hasBody && options.body instanceof FormData;
+    const baseHeaders = hasBody && !isForm ? { 'Content-Type': 'application/json' } : {};
+    const headers = requireAuth
+        ? getAuthHeaders({ ...baseHeaders, ...(options.headers || {}) })
+        : { ...baseHeaders, ...(options.headers || {}) };
+
+    const res = await fetch(`${API}${path}`, { ...options, headers });
+    if (requireAuth && (res.status === 401 || res.status === 403)) {
+        cerrarSesion(false);
+        throw new Error('Sesión expirada o sin autorización JWT. Inicia sesión nuevamente.');
+    }
+    return res;
+}
 
 function toggleSidebar(force) {
     const sb = document.getElementById('sidebar');
@@ -1210,29 +1258,56 @@ function toggleSidebar(force) {
     bd.classList.toggle('open', next);
 }
 
-function loginAdmin() {
-    const email = document.getElementById('adminEmail').value.trim();
-    const pass  = document.getElementById('adminPass').value;
-    const err   = document.getElementById('loginErr');
-    if (email === ADMIN_EMAIL && pass === ADMIN_PASS) {
-        sessionStorage.setItem('floany_admin', '1');
-        document.getElementById('loginOverlay').style.display = 'none';
-        refrescarTodo();
-    } else {
+async function loginAdmin() {
+    const correo = document.getElementById('adminEmail').value.trim();
+    const password = document.getElementById('adminPass').value;
+    const err = document.getElementById('loginErr');
+    err.style.display = 'none';
+
+    if (!correo || !password) {
+        err.textContent = 'Ingresa tu correo y contraseña';
         err.style.display = 'block';
-        setTimeout(() => { err.style.display = 'none'; }, 3000);
+        return;
+    }
+
+    try {
+        const res = await fetch(`${API}/auth/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ correo, password }),
+        });
+        const data = await res.json().catch(() => ({}));
+        const token = data.access_token || data.token;
+        if (!res.ok || !token) {
+            err.textContent = data.detail || 'Credenciales incorrectas';
+            err.style.display = 'block';
+            return;
+        }
+        setStoredToken(token);
+        try { sessionStorage.setItem('floany_admin', '1'); } catch {}
+        document.getElementById('loginOverlay').style.display = 'none';
+        await refrescarTodo();
+    } catch {
+        err.textContent = 'No se pudo conectar con la API';
+        err.style.display = 'block';
     }
 }
 
-function cerrarSesion() {
-    sessionStorage.removeItem('floany_admin');
-    location.reload();
+function cerrarSesion(reload = true) {
+    clearStoredToken();
+    if (reload) {
+        location.reload();
+    } else {
+        document.getElementById('loginOverlay').style.display = 'flex';
+    }
 }
 
-if (sessionStorage.getItem('floany_admin')) {
-    document.getElementById('loginOverlay').style.display = 'none';
-    refrescarTodo();
-}
+document.addEventListener('DOMContentLoaded', () => {
+    if (getStoredToken()) {
+        document.getElementById('loginOverlay').style.display = 'none';
+        refrescarTodo();
+    }
+});
 
 document.getElementById('adminPass').addEventListener('keydown', e => {
     if (e.key === 'Enter') loginAdmin();
@@ -1272,6 +1347,7 @@ async function refrescarTodo() {
         cargarPedidos(),
         cargarProveedores(),
         cargarVentas(),
+        cargarUsuarios(),
     ]);
     poblarSelectProductosVenta();
     renderizarGraficos();
@@ -1305,7 +1381,6 @@ function _upsertChart(key, canvasId, config) {
 function renderizarGraficos() {
     if (typeof Chart === 'undefined') return;
 
-    // 1. Ingresos por fecha (Pedidos no cancelados + Ventas directas)
     const ingresosPorFecha = {};
     LISTA_PEDIDOS.forEach(p => {
         if ((p.estado || '').toLowerCase() === 'cancelado') return;
@@ -1349,7 +1424,6 @@ function renderizarGraficos() {
         },
     });
 
-    // 2. Pedidos por estado
     const estadosOrden = ['Pendiente', 'En proceso', 'Entregado', 'Cancelado'];
     const conteoEstados = estadosOrden.map(est =>
         LISTA_PEDIDOS.filter(p => (p.estado || 'Pendiente') === est).length
@@ -1376,7 +1450,6 @@ function renderizarGraficos() {
         },
     });
 
-    // 3. Stock por categoría
     const stockSol = LISTA_PRODUCTOS
         .filter(p => String(p.tipo || '').toLowerCase().includes('sol'))
         .reduce((acc, p) => acc + (Number(p.stock) || 0), 0);
@@ -1407,7 +1480,6 @@ function renderizarGraficos() {
         },
     });
 
-    // 4. Pedidos por método de pago
     const pagosMap = {};
     LISTA_PEDIDOS.forEach(p => {
         const metodo = (p.metodo_pago || 'No especificado').trim();
@@ -1443,7 +1515,7 @@ function renderizarGraficos() {
 
 async function cargarDashboard() {
     try {
-        const res  = await fetch(`${API}/dashboard/stats`);
+        const res  = await apiFetch('/dashboard/stats');
         const data = await res.json();
         document.getElementById('statProductos').textContent = data.total_productos ?? '--';
         document.getElementById('statVentas').textContent    = data.total_ventas ?? '--';
@@ -1498,7 +1570,7 @@ function actualizarIndicadoresPedidos() {
 async function cargarProductos() {
     const tbody = document.getElementById('tbodyProductos');
     try {
-        const res  = await fetch(`${API}/productos`);
+        const res  = await apiFetch('/productos', {}, false);
         const data = await res.json();
         LISTA_PRODUCTOS = Array.isArray(data) ? data : [];
         poblarSelectProductosVenta();
@@ -1555,11 +1627,10 @@ async function guardarProducto() {
         return;
     }
     try {
-        const url    = id ? `${API}/productos/${id}` : `${API}/productos`;
+        const path   = id ? `/productos/${id}` : '/productos';
         const method = id ? 'PUT' : 'POST';
-        const res    = await fetch(url, {
+        const res    = await apiFetch(path, {
             method,
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body),
         });
         if (!res.ok) throw new Error();
@@ -1568,14 +1639,14 @@ async function guardarProducto() {
         await cargarProductos();
         cargarDashboard();
         showSection('productos', document.querySelector('[onclick*=productos]'));
-    } catch {
-        toast('Error al guardar producto');
+    } catch (err) {
+        toast(err.message || 'Error al guardar producto');
     }
 }
 
 async function editarProducto(id) {
     try {
-        const res = await fetch(`${API}/productos/${id}`);
+        const res = await apiFetch(`/productos/${id}`, {}, false);
         const p   = await res.json();
         document.getElementById('editProductoId').value    = p.id;
         document.getElementById('pNombre').value           = p.nombre;
@@ -1595,13 +1666,13 @@ async function editarProducto(id) {
 async function eliminarProducto(id, nombre) {
     if (!confirm(`¿Eliminar "${nombre}"?`)) return;
     try {
-        const res = await fetch(`${API}/productos/${id}`, { method: 'DELETE' });
+        const res = await apiFetch(`/productos/${id}`, { method: 'DELETE' });
         if (!res.ok) throw new Error();
         toast('Producto eliminado ✓');
         await cargarProductos();
         cargarDashboard();
-    } catch {
-        toast('Error al eliminar');
+    } catch (err) {
+        toast(err.message || 'Error al eliminar');
     }
 }
 
@@ -1620,7 +1691,7 @@ function limpiarForm() {
 async function cargarPedidos() {
     const tbody = document.getElementById('tbodyPedidos');
     try {
-        const res  = await fetch(`${API}/pedidos`);
+        const res  = await apiFetch('/pedidos');
         const data = await res.json();
         LISTA_PEDIDOS = Array.isArray(data) ? data : [];
         actualizarIndicadoresPedidos();
@@ -1723,16 +1794,15 @@ function verDetallePedido(id) {
 
 async function cambiarEstadoPedido(id, nuevoEstado) {
     try {
-        const res = await fetch(`${API}/pedidos/${id}/estado`, {
+        const res = await apiFetch(`/pedidos/${id}/estado`, {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ estado: nuevoEstado }),
         });
         if (!res.ok) throw new Error();
         toast(`Pedido #${id} → ${nuevoEstado} ✓`);
         await cargarPedidos();
-    } catch {
-        toast('Error al actualizar estado del pedido');
+    } catch (err) {
+        toast(err.message || 'Error al actualizar estado del pedido');
     }
 }
 
@@ -1764,17 +1834,15 @@ async function convertirPedidoAVenta(id, cerrarModal = false) {
         return;
     }
     try {
-        const resVenta = await fetch(`${API}/ventas`, {
+        const resVenta = await apiFetch('/ventas', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(bodyVenta),
         });
         const dataVenta = await resVenta.json().catch(() => ({}));
         if (!resVenta.ok) throw new Error(dataVenta.detail || 'No se pudo registrar la venta');
 
-       await fetch(`${API}/pedidos/${pedido.id}/estado`, {
+        await apiFetch(`/pedidos/${pedido.id}/estado`, {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ estado: 'Entregado' }),
         }).catch(() => {});
 
@@ -1792,7 +1860,7 @@ async function convertirPedidoAVenta(id, cerrarModal = false) {
 async function cargarProveedores() {
     const tbody = document.getElementById('tbodyProveedores');
     try {
-        const res  = await fetch(`${API}/proveedores`);
+        const res  = await apiFetch('/proveedores');
         const data = await res.json();
         LISTA_PROVEEDORES = Array.isArray(data) ? data : [];
         const statProv = document.getElementById('statProveedores');
@@ -1851,11 +1919,10 @@ async function guardarProveedor() {
     }
 
     try {
-        const url    = id ? `${API}/proveedores/${id}` : `${API}/proveedores`;
+        const path   = id ? `/proveedores/${id}` : '/proveedores';
         const method = id ? 'PUT' : 'POST';
-        const res    = await fetch(url, {
+        const res    = await apiFetch(path, {
             method,
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body),
         });
         const data = await res.json().catch(() => ({}));
@@ -1884,12 +1951,12 @@ function editarProveedor(id) {
 async function eliminarProveedor(id, razon) {
     if (!confirm(`¿Eliminar al proveedor "${razon}"?`)) return;
     try {
-        const res = await fetch(`${API}/proveedores/${id}`, { method: 'DELETE' });
+        const res = await apiFetch(`/proveedores/${id}`, { method: 'DELETE' });
         if (!res.ok) throw new Error();
         toast('Proveedor eliminado ✓');
         await cargarProveedores();
-    } catch {
-        toast('Error al eliminar proveedor');
+    } catch (err) {
+        toast(err.message || 'Error al eliminar proveedor');
     }
 }
 
@@ -1944,16 +2011,15 @@ async function registrarVentaDirecta() {
     }
 
     try {
-        const res = await fetch(`${API}/ventas`, {
+        const res = await apiFetch('/ventas', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 cliente: cliente,
                 producto_id: productoId,
                 cantidad: cantidad,
                 total_pagado: totalPagado,
             }),
-        });
+        }, false);
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.detail || 'No se pudo registrar la venta');
 
@@ -1975,7 +2041,7 @@ function limpiarFormVenta() {
 async function cargarVentas() {
     const tbody = document.getElementById('tbodyVentas');
     try {
-        const res  = await fetch(`${API}/ventas`);
+        const res  = await apiFetch('/ventas');
         const data = await res.json();
         LISTA_VENTAS = Array.isArray(data) ? data : [];
         renderizarGraficos();
@@ -2000,25 +2066,28 @@ async function cargarVentas() {
 async function cargarUsuarios() {
     const cont = document.getElementById('usuariosList');
     try {
-        const res  = await fetch(`${API}/usuarios`);
+        const res  = await apiFetch('/usuarios');
         const data = await res.json();
-        if (!data.length) {
+        const usuarios = Array.isArray(data) ? data : (data.usuarios || []);
+        const statUsr = document.getElementById('statUsuarios');
+        if (statUsr) statUsr.textContent = usuarios.length;
+        if (!usuarios.length) {
             cont.innerHTML = '<div class="empty-state"><i class="bi bi-people"></i>No hay usuarios registrados</div>';
             return;
         }
-        cont.innerHTML = '<div class="p-2">' + data.map(u => `
+        cont.innerHTML = '<div class="p-2">' + usuarios.map(u => `
             <div class="d-flex align-items-center justify-content-between py-2 border-bottom">
                 <div class="d-flex align-items-center gap-2">
-                    <div style="width:34px;height:34px;border-radius:50%;background:var(--ocean);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:0.88rem;">${u.nombre.charAt(0).toUpperCase()}</div>
+                    <div style="width:34px;height:34px;border-radius:50%;background:var(--ocean);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:0.88rem;">${(u.nombre || u.correo || 'U').charAt(0).toUpperCase()}</div>
                     <div>
-                        <div style="font-size:0.88rem;font-weight:600;">${u.nombre}</div>
-                        <div style="font-size:0.75rem;color:var(--muted);">${u.correo}</div>
+                        <div style="font-size:0.88rem;font-weight:600;">${u.nombre || 'Usuario'}</div>
+                        <div style="font-size:0.75rem;color:var(--muted);">${u.correo || ''}</div>
                     </div>
                 </div>
                 <span class="badge-tipo badge-ok">Activo</span>
             </div>`).join('') + '</div>';
-    } catch {
-        cont.innerHTML = '<div class="empty-state"><i class="bi bi-people"></i>Lista de usuarios próximamente<br><small>Requiere endpoint /usuarios en el backend</small></div>';
+    } catch (err) {
+        cont.innerHTML = `<div class="empty-state"><i class="bi bi-shield-lock"></i>${err.message || 'No se pudieron cargar los usuarios'}</div>`;
     }
 }
 
@@ -2069,7 +2138,7 @@ async function exportarPDF() {
     let productos = LISTA_PRODUCTOS;
     if (!productos.length) {
         try {
-            const res = await fetch(`${API}/productos`);
+            const res = await apiFetch('/productos', {}, false);
             productos = await res.json();
         } catch {
             toast('Error al cargar productos');
@@ -2102,7 +2171,7 @@ async function exportarPDF() {
     .price{color:#0ea5e9;font-weight:700;}
     .footer{margin-top:20px;padding:14px 32px;border-top:1px solid #e2e8f0;text-align:center;font-size:10px;color:#94a3b8;}
     </style></head><body>
-    <div class="header"><h1>📋 Catálogo — Floany Visión y Salud</h1><p>Generado el ${fecha} · floany-vision-2.onrender.com</p></div>
+    <div class="header"><h1>📋 Catálogo — Floany Visión y Salud</h1><p>Generado el ${fecha} · floany-vision-1.onrender.com</p></div>
     <div class="stats">
         <div class="sb"><div class="sn">${productos.length}</div><div class="sl">Total Productos</div></div>
         <div class="sb"><div class="sn">${totalStock}</div><div class="sl">Unidades en Stock</div></div>
