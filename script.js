@@ -1,7 +1,7 @@
 /**
- * FLOANY VISIÓN Y SALUD — SISTEMA COMERCIAL FRONTEND v3.2
+ * FLOANY VISIÓN Y SALUD — SISTEMA COMERCIAL FRONTEND v3.3
  * Con favoritos, pedidos, recetas, perfil de usuario, configurador de cristales,
- * rastreo en vivo (múltiples pedidos), sincronización de estados y constancia
+ * rastreo en vivo (múltiples pedidos), sincronización de estados, constancia y JWT.
  */
 
 ;(function () {
@@ -13,6 +13,7 @@
         WAPP:        '51912796290',
         KEY_CART:    'floany_cart_v2',
         KEY_USER:    'floany_user',
+        KEY_TOKEN:   'floany_token',
         KEY_DARK:    'floany_dark',
         KEY_FAVS:    'floany_favs',
         KEY_ORDERS:  'floany_orders',
@@ -32,6 +33,45 @@
 
     window._pedidosRastreados = {};
     window._pedidosUsuarioCache = {};
+
+    // ── JWT / AUTH HELPERS (EXPuestos en window) ──
+    function syncTokenStorage(token) {
+        if (token) {
+            localStorage.setItem(CFG.KEY_TOKEN, token);
+        } else {
+            localStorage.removeItem(CFG.KEY_TOKEN);
+        }
+    }
+
+    function getAuthHeaders(extra = {}) {
+        const token = localStorage.getItem(CFG.KEY_TOKEN) || STATE.user?.token || '';
+        return {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            ...extra,
+        };
+    }
+
+    async function cargarStats() {
+        const resp = await fetch(`${CFG.API}/dashboard/stats`, {
+            method: 'GET',
+            headers: getAuthHeaders(),
+            signal: AbortSignal.timeout(10000),
+        });
+        if (resp.status === 401 || resp.status === 403) {
+            console.warn('Sesión expirada o sin token JWT.');
+            return null;
+        }
+        if (!resp.ok) {
+            throw new Error(`Error al consultar /dashboard/stats (${resp.status})`);
+        }
+        const stats = await resp.json();
+        console.log('Dashboard stats:', stats);
+        return stats;
+    }
+
+    window.getAuthHeaders = getAuthHeaders;
+    window.cargarStats = cargarStats;
 
     const HERO_DATA = [
         { badge:'Nueva Colección 2026', titulo:'Acetato Premium de Diseñador', desc:'Monturas de alta gama ultra-livianas con ergonomía avanzada.', img:'https://images.unsplash.com/photo-1614252369475-531eba835eb1?auto=format&fit=crop&w=700&q=80', cta:'Ver Catálogo', hash:'#catalogo' },
@@ -351,7 +391,7 @@
     }
     document.getElementById('cartModal')?.addEventListener('show.bs.modal', renderCart);
 
-    // ── CONSTANCIA / COMPROBANTE DEL PEDIDO (MEJORADO) ──
+    // ── CONSTANCIA / COMPROBANTE DEL PEDIDO ──
     function _mapearPedidoConstancia(pedido = {}) {
         const entrega = pedido.modalidad_entrega || pedido.entrega || '—';
         const direccionRaw = String(pedido.direccion || pedido.direccion_exacta || '').trim();
@@ -667,13 +707,14 @@
 
             let lista = [];
             try {
-                const res = await fetch(`${CFG.API}/pedidos`, { signal: AbortSignal.timeout(8000) });
+                const headers = (localStorage.getItem(CFG.KEY_TOKEN) || STATE.user?.token) ? getAuthHeaders() : {};
+                const res = await fetch(`${CFG.API}/pedidos`, { headers, signal: AbortSignal.timeout(8000) });
                 if (res.ok) {
                     const payload = await res.json();
                     lista = Array.isArray(payload) ? payload : (payload.data || payload.pedidos || []);
                 }
             } catch {
-                // Si el backend está dormido o falla, usamos respaldo local
+                // Si el backend está dormido o requiere auth sin sesión, usamos respaldo local
             }
 
             const locales = getOrders();
@@ -838,7 +879,12 @@
     // ── AUTH ──
     function initAuth() {
         const saved = localStorage.getItem(CFG.KEY_USER);
-        if (saved) { STATE.user = JSON.parse(saved); window.__userLoggedIn = true; updateAuthBtn(); }
+        if (saved) {
+            STATE.user = JSON.parse(saved);
+            if (STATE.user?.token) syncTokenStorage(STATE.user.token);
+            window.__userLoggedIn = true;
+            updateAuthBtn();
+        }
         document.getElementById('toRegister')?.addEventListener('click', e => {
             e.preventDefault();
             document.getElementById('loginForm').style.display = 'none';
@@ -865,6 +911,7 @@
                 if (!res.ok) throw new Error(data.detail || 'Credenciales incorrectas');
                 STATE.user = { nombre: data.nombre, token: data.token, correo: document.getElementById('loginEmail').value };
                 localStorage.setItem(CFG.KEY_USER, JSON.stringify(STATE.user));
+                syncTokenStorage(data.token);
                 window.__userLoggedIn = true; updateAuthBtn();
                 bootstrap.Modal.getInstance(document.getElementById('authModal'))?.hide();
                 toast(`¡Bienvenido, ${STATE.user.nombre}! 👋`); updateFavBtns();
@@ -945,7 +992,8 @@
         }
 
         try {
-            const res = await fetch(`${CFG.API}/pedidos`, { signal: AbortSignal.timeout(6000) });
+            const headers = (localStorage.getItem(CFG.KEY_TOKEN) || STATE.user?.token) ? getAuthHeaders() : {};
+            const res = await fetch(`${CFG.API}/pedidos`, { headers, signal: AbortSignal.timeout(6000) });
             if (res.ok) {
                 const payload = await res.json();
                 const remotos = Array.isArray(payload) ? payload : (payload.data || payload.pedidos || []);
@@ -961,7 +1009,7 @@
                 if (huboCambio) saveOrders(orders);
             }
         } catch {
-            // Mantenemos copia local si no hay conexión
+            // Mantenemos copia local si no hay conexión o no hay sesión JWT
         }
 
         window._pedidosUsuarioCache = {};
@@ -1026,7 +1074,9 @@
 
     window.cerrarSesionUsuario = function () {
         if (!confirm('¿Cerrar sesión?')) return;
-        STATE.user = null; window.__userLoggedIn = false; localStorage.removeItem(CFG.KEY_USER);
+        STATE.user = null; window.__userLoggedIn = false;
+        localStorage.removeItem(CFG.KEY_USER);
+        syncTokenStorage(null);
         const txt = document.getElementById('authBtnTxt'), btn = document.getElementById('authBtn');
         if (txt) txt.textContent = 'Ingresar';
         if (btn) { btn.setAttribute('data-bs-toggle', 'modal'); btn.setAttribute('data-bs-target', '#authModal'); btn.onclick = null; }
@@ -1243,8 +1293,7 @@
             if (budget === 'alto' || estilo === 'clasico') { title = 'Titanium Round Slim'; desc = 'Montura ultraligera de titanio puro. Sin presión en la nariz, ideal para largas jornadas frente al computador.'; img = 'https://images.unsplash.com/photo-1586984504866-d25e72bb66c7?auto=format&fit=crop&w=400&q=80'; badge = '💎 Alta gama'; filtro = 'Lentes de Medida'; }
             else { title = 'Acetato Flex Square'; desc = 'Marcos cuadrados de acetato flexible con filtro Blue Defense integrado. Ideal para proteger tu visión digital.'; img = 'https://images.unsplash.com/photo-1574258495973-f010dfbb5371?auto=format&fit=crop&w=400&q=80'; badge = '💻 Para tu trabajo'; filtro = 'Lentes de Medida'; }
         } else {
-            title = 'Classic Havana Gold'; desc = 'Diseño clásico havana con patillas doradas. Un ícono de la moda óptica que nunca pasa de moda.'; img = 'https://images.unsplash.com/photo-1591076482161-42ce6da69f67?auto=format&fit=crop&w=400&q=80'; badge = '👑 Top recomendado'; filtro = 'Lentes de Medida';
-        }
+            title = 'Classic Havana Gold'; desc = 'Diseño clásico havana con patillas doradas. Un ícono de la moda óptica que nunca pasa de moda.'; img = 'https://images.unsplash.com/photo-1591076482161-42ce6da69f67?auto=format&fit=crop&w=400&q=80'; badge = '👑 Top recomendado'; filtro = 'Lentes de Medida'; }
         document.getElementById('quizResultBadge').textContent = badge;
         document.getElementById('quizResultTitle').textContent = title;
         document.getElementById('quizResultDesc').textContent = desc;
@@ -1328,6 +1377,7 @@
     function guardarSesionGoogle(nombre, correo, foto, token) {
         STATE.user = { nombre, correo, foto, token, loginMethod: 'google' };
         localStorage.setItem(CFG.KEY_USER, JSON.stringify(STATE.user));
+        syncTokenStorage(token);
         const authBtn = document.getElementById('authBtn');
         if (authBtn && foto && !authBtn.querySelector('img')) {
             const imgNav = document.createElement('img');
@@ -1578,6 +1628,7 @@
         await fetchReviewsRemotas();
         renderReviews();
     }
+
     // ── INIT ──
     function init() {
         buildHero(); initTheme(); initAuth(); initBot(); initUpload(); initClock();
