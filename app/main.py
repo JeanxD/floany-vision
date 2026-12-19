@@ -1,13 +1,14 @@
 """
-FLOANY VISIÓN Y SALUD — API BACKEND v2.1
-FastAPI + SQLAlchemy + JWT + Reseñas (Supabase)
+FLOANY VISIÓN Y SALUD — API BACKEND v2.1.1
+FastAPI + SQLAlchemy + JWT (Protección Admin) + Reseñas (Supabase)
 """
 
 import os
 from typing import List, Optional
 from datetime import datetime, timedelta
 import httpx
-from fastapi import FastAPI, Depends, HTTPException, status, Query
+from fastapi import FastAPI, Depends, HTTPException, status, Query, Security
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, EmailStr, Field
@@ -20,8 +21,8 @@ models.Base.metadata.create_all(bind=database.engine)
 
 app = FastAPI(
     title="Floany Visión — API Comercial",
-    description="Sistema de ventas, inventario, pedidos, reseñas y autenticación para Floany Visión y Salud.",
-    version="2.1.0",
+    description="Sistema de ventas, inventario, pedidos, reseñas y autenticación JWT para Floany Visión y Salud.",
+    version="2.1.1",
     docs_url="/docs",
     redoc_url="/redoc",
 )
@@ -41,6 +42,8 @@ ALGORITHM = "HS256"
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_KEY") or os.getenv("SUPABASE_KEY", "")
 TABLA_RESENAS = "resenas_clientes"
+
+security = HTTPBearer()
 
 
 # ─────────────────────────────────────────
@@ -66,15 +69,26 @@ class ResenaCreate(BaseModel):
 
 
 # ─────────────────────────────────────────
-# HELPERS
+# HELPERS JWT Y SUPABASE
 # ─────────────────────────────────────────
 def decode_token(token: str) -> dict:
     try:
         return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     except jwt.ExpiredSignatureError:
-        raise HTTPException(status_code=401, detail="Token expirado. Por favor inicia sesión nuevamente.")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token expirado. Por favor inicia sesión nuevamente.",
+        )
     except jwt.InvalidTokenError:
-        raise HTTPException(status_code=401, detail="Token inválido.")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token inválido.",
+        )
+
+
+def get_current_user(credentials: HTTPAuthorizationCredentials = Security(security)) -> dict:
+    """Valida el token Bearer JWT y retorna el payload del usuario autenticado."""
+    return decode_token(credentials.credentials)
 
 
 def _headers_supabase() -> dict:
@@ -92,23 +106,26 @@ def _headers_supabase() -> dict:
 
 
 # ─────────────────────────────────────────
-# RUTA RAÍZ
+# RUTA RAÍZ (Pública)
 # ─────────────────────────────────────────
 @app.get("/", tags=["Estado"])
 def health_check():
     return {
         "status": "ok",
-        "sistema": "Floany Visión API v2.1",
+        "sistema": "Floany Visión API v2.1.1 (JWT activo)",
         "fecha": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }
 
 
 # ─────────────────────────────────────────
-# USUARIOS
+# USUARIOS (Protegido con JWT)
 # ─────────────────────────────────────────
 @app.get("/usuarios", tags=["Usuarios"])
-def listar_usuarios(db: Session = Depends(database.get_db)):
-    """Lista todos los usuarios registrados."""
+def listar_usuarios(
+    db: Session = Depends(database.get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """Lista todos los usuarios registrados. Requiere JWT."""
     usuarios = db.query(models.Usuario).order_by(models.Usuario.id.desc()).all()
     return [
         {
@@ -121,8 +138,12 @@ def listar_usuarios(db: Session = Depends(database.get_db)):
 
 
 @app.delete("/usuarios/{usuario_id}", tags=["Usuarios"])
-def eliminar_usuario(usuario_id: int, db: Session = Depends(database.get_db)):
-    """Elimina un usuario del sistema."""
+def eliminar_usuario(
+    usuario_id: int,
+    db: Session = Depends(database.get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """Elimina un usuario del sistema. Requiere JWT."""
     u = db.query(models.Usuario).filter(models.Usuario.id == usuario_id).first()
     if not u:
         raise HTTPException(status_code=404, detail="Usuario no encontrado.")
@@ -132,7 +153,7 @@ def eliminar_usuario(usuario_id: int, db: Session = Depends(database.get_db)):
 
 
 # ─────────────────────────────────────────
-# AUTENTICACIÓN
+# AUTENTICACIÓN (Pública)
 # ─────────────────────────────────────────
 @app.post("/auth/register", tags=["Autenticación"])
 def registrar_usuario(user: UserRegister, db: Session = Depends(database.get_db)):
@@ -176,7 +197,7 @@ def login_usuario(user: UserLogin, db: Session = Depends(database.get_db)):
 
 
 # ─────────────────────────────────────────
-# INVENTARIO — PRODUCTOS
+# INVENTARIO — PRODUCTOS (Lectura pública, escritura JWT)
 # ─────────────────────────────────────────
 @app.get("/productos", response_model=List[schemas.Producto], tags=["Inventario"])
 def listar_productos(
@@ -206,8 +227,12 @@ def obtener_producto(producto_id: int, db: Session = Depends(database.get_db)):
 
 
 @app.post("/productos", response_model=schemas.Producto, tags=["Inventario"])
-def crear_producto(producto: schemas.ProductoBase, db: Session = Depends(database.get_db)):
-    """Crea un nuevo producto en el catálogo."""
+def crear_producto(
+    producto: schemas.ProductoBase,
+    db: Session = Depends(database.get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """Crea un nuevo producto en el catálogo. Requiere JWT."""
     nuevo = models.Producto(**producto.model_dump())
     db.add(nuevo)
     db.commit()
@@ -220,8 +245,9 @@ def actualizar_producto(
     producto_id: int,
     datos: schemas.ProductoBase,
     db: Session = Depends(database.get_db),
+    current_user: dict = Depends(get_current_user),
 ):
-    """Actualiza un producto existente (precio, stock, descripción, etc.)."""
+    """Actualiza un producto existente. Requiere JWT."""
     p = db.query(models.Producto).filter(models.Producto.id == producto_id).first()
     if not p:
         raise HTTPException(status_code=404, detail="Producto no encontrado.")
@@ -233,8 +259,12 @@ def actualizar_producto(
 
 
 @app.delete("/productos/{producto_id}", tags=["Inventario"])
-def eliminar_producto(producto_id: int, db: Session = Depends(database.get_db)):
-    """Elimina un producto del catálogo."""
+def eliminar_producto(
+    producto_id: int,
+    db: Session = Depends(database.get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """Elimina un producto del catálogo. Requiere JWT."""
     p = db.query(models.Producto).filter(models.Producto.id == producto_id).first()
     if not p:
         raise HTTPException(status_code=404, detail="Producto no encontrado.")
@@ -244,16 +274,16 @@ def eliminar_producto(producto_id: int, db: Session = Depends(database.get_db)):
 
 
 # ─────────────────────────────────────────
-# VENTAS
+# VENTAS (Registro público desde tienda, historial JWT)
 # ─────────────────────────────────────────
 @app.post("/ventas", response_model=schemas.Venta, tags=["Ventas"])
 def realizar_venta(venta: schemas.VentaCreate, db: Session = Depends(database.get_db)):
     """
     Procesa una venta:
-1. Verifica que el producto exista y tenga stock suficiente.
-2. Calcula el total.
-3. Deduce el stock.
-4. Registra la venta en historial.
+    1. Verifica que el producto exista y tenga stock suficiente.
+    2. Calcula el total.
+    3. Deduce el stock.
+    4. Registra la venta en historial.
     """
     p = db.query(models.Producto).filter(models.Producto.id == venta.producto_id).first()
     if not p:
@@ -281,23 +311,33 @@ def realizar_venta(venta: schemas.VentaCreate, db: Session = Depends(database.ge
 
 
 @app.get("/ventas", response_model=List[schemas.Venta], tags=["Ventas"])
-def listar_ventas(db: Session = Depends(database.get_db)):
-    """Lista el historial completo de ventas."""
+def listar_ventas(
+    db: Session = Depends(database.get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """Lista el historial completo de ventas. Requiere JWT."""
     return db.query(models.Venta).order_by(models.Venta.id.desc()).all()
 
 
 # ─────────────────────────────────────────
-# PROVEEDORES
+# PROVEEDORES (Protegido con JWT)
 # ─────────────────────────────────────────
 @app.get("/proveedores", response_model=List[schemas.Proveedor], tags=["Proveedores"])
-def listar_proveedores(db: Session = Depends(database.get_db)):
-    """Lista todos los proveedores registrados."""
+def listar_proveedores(
+    db: Session = Depends(database.get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """Lista todos los proveedores registrados. Requiere JWT."""
     return db.query(models.Proveedor).order_by(models.Proveedor.id.desc()).all()
 
 
 @app.post("/proveedores", response_model=schemas.Proveedor, status_code=status.HTTP_201_CREATED, tags=["Proveedores"])
-def crear_proveedor(proveedor: schemas.ProveedorBase, db: Session = Depends(database.get_db)):
-    """Registra un proveedor validando que el RUC no esté duplicado."""
+def crear_proveedor(
+    proveedor: schemas.ProveedorBase,
+    db: Session = Depends(database.get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """Registra un proveedor validando que el RUC no esté duplicado. Requiere JWT."""
     existe = db.query(models.Proveedor).filter(models.Proveedor.ruc == proveedor.ruc).first()
     if existe:
         raise HTTPException(
@@ -322,8 +362,9 @@ def actualizar_proveedor(
     proveedor_id: int,
     datos: schemas.ProveedorBase,
     db: Session = Depends(database.get_db),
+    current_user: dict = Depends(get_current_user),
 ):
-    """Actualiza los datos de un proveedor existente."""
+    """Actualiza los datos de un proveedor existente. Requiere JWT."""
     prov = db.query(models.Proveedor).filter(models.Proveedor.id == proveedor_id).first()
     if not prov:
         raise HTTPException(status_code=404, detail="Proveedor no encontrado.")
@@ -349,8 +390,12 @@ def actualizar_proveedor(
 
 
 @app.delete("/proveedores/{proveedor_id}", tags=["Proveedores"])
-def eliminar_proveedor(proveedor_id: int, db: Session = Depends(database.get_db)):
-    """Elimina un proveedor por su ID."""
+def eliminar_proveedor(
+    proveedor_id: int,
+    db: Session = Depends(database.get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """Elimina un proveedor por su ID. Requiere JWT."""
     prov = db.query(models.Proveedor).filter(models.Proveedor.id == proveedor_id).first()
     if not prov:
         raise HTTPException(status_code=404, detail="Proveedor no encontrado.")
@@ -360,7 +405,7 @@ def eliminar_proveedor(proveedor_id: int, db: Session = Depends(database.get_db)
 
 
 # ─────────────────────────────────────────
-# PEDIDOS
+# PEDIDOS (Creación pública desde checkout, gestión JWT)
 # ─────────────────────────────────────────
 @app.post("/pedidos", response_model=schemas.Pedido, status_code=status.HTTP_201_CREATED, tags=["Pedidos"])
 def crear_pedido(pedido: schemas.PedidoCreate, db: Session = Depends(database.get_db)):
@@ -384,8 +429,11 @@ def crear_pedido(pedido: schemas.PedidoCreate, db: Session = Depends(database.ge
 
 
 @app.get("/pedidos", response_model=List[schemas.Pedido], tags=["Pedidos"])
-def listar_pedidos(db: Session = Depends(database.get_db)):
-    """Lista todos los pedidos registrados, ordenados del más reciente al más antiguo."""
+def listar_pedidos(
+    db: Session = Depends(database.get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """Lista todos los pedidos registrados. Requiere JWT."""
     return db.query(models.Pedido).order_by(models.Pedido.id.desc()).all()
 
 
@@ -394,8 +442,9 @@ def actualizar_estado_pedido(
     pedido_id: int,
     payload: schemas.PedidoEstadoUpdate,
     db: Session = Depends(database.get_db),
+    current_user: dict = Depends(get_current_user),
 ):
-    """Actualiza el estado de un pedido (ej. de 'Pendiente' a 'Confirmado' o 'Entregado')."""
+    """Actualiza el estado de un pedido. Requiere JWT."""
     pedido = db.query(models.Pedido).filter(models.Pedido.id == pedido_id).first()
     if not pedido:
         raise HTTPException(status_code=404, detail="Pedido no encontrado.")
@@ -406,7 +455,7 @@ def actualizar_estado_pedido(
 
 
 # ─────────────────────────────────────────
-# RESEÑAS (SUPABASE REST)
+# RESEÑAS (SUPABASE REST — Públicas)
 # ─────────────────────────────────────────
 @app.get("/resenas", tags=["Reseñas"])
 async def listar_resenas():
@@ -469,11 +518,14 @@ async def crear_resena(payload: ResenaCreate):
 
 
 # ─────────────────────────────────────────
-# DASHBOARD / ESTADÍSTICAS
+# DASHBOARD / ESTADÍSTICAS (Protegido con JWT)
 # ─────────────────────────────────────────
 @app.get("/dashboard/stats", tags=["Dashboard"])
-def estadisticas(db: Session = Depends(database.get_db)):
-    """Devuelve estadísticas generales para un posible panel admin."""
+def estadisticas(
+    db: Session = Depends(database.get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """Devuelve estadísticas generales para el panel admin. Requiere JWT."""
     total_productos = db.query(models.Producto).count()
     total_ventas = db.query(models.Venta).count()
     total_usuarios = db.query(models.Usuario).count()
